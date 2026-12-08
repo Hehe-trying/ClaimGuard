@@ -55,3 +55,7 @@ EARLY_CLAIM_DAYS = 30
 APPROVE_BELOW = 35
 ESCALATE_FROM = 70
 MODEL_SCORE_MARGIN = 15
+
+PRICES_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+}
