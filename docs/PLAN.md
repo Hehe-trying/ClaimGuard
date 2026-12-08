@@ -20,9 +20,9 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
   - uv 0.13.13, pinned, with checksums required;
   - `uv sync --locked`, then the four checks;
   - `HF_HUB_OFFLINE=1`, no secrets.
-- The GitHub repo is created and pushed.
+- The GitHub repo is created and pushed only when the project is complete. CI first runs then.
 
-**Done when:** `uv sync` and the check pass locally, and CI is green on the first push.
+**Done when:** `uv sync` and the check pass locally. CI going green is checked on the final push.
 
 ## 2. Data
 
