@@ -60,3 +60,11 @@ class PolicyPassage(BaseModel):
     heading: str
     text: str
     score: float | None = None
+
+
+class SimilarClaim(BaseModel):
+    claim_id: str
+    situation: str
+    total_claim_amount: int
+    fraud_reported: bool
+    score: float
