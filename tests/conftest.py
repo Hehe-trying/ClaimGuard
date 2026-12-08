@@ -1,0 +1,76 @@
+from collections.abc import Callable
+from typing import Any
+
+import pandas as pd
+import pytest
+
+_BASE_ROW: dict[str, Any] = {
+    "claim_id": "C0123",
+    "months_as_customer": 217,
+    "age": 41,
+    "policy_number": 908172,
+    "policy_bind_date": "2010-03-14",
+    "policy_state": "IN",
+    "policy_csl": "250/500",
+    "policy_deductable": 1000,
+    "policy_annual_premium": 1250.40,
+    "umbrella_limit": 6000000,
+    "insured_zip": 470312,
+    "insured_sex": "FEMALE",
+    "insured_education_level": "Masters",
+    "insured_occupation": "tech-support",
+    "insured_hobbies": "kayaking",
+    "insured_relationship": "unmarried",
+    "capital_gains": 41700,
+    "capital_loss": -27300,
+    "incident_date": "2015-02-03",
+    "incident_type": "Single Vehicle Collision",
+    "collision_type": "Front Collision",
+    "incident_severity": "Major Damage",
+    "authorities_contacted": "Police",
+    "incident_state": "WV",
+    "incident_city": "Springfield",
+    "incident_location": "4417 Maple Lane",
+    "incident_hour_of_the_day": 22,
+    "number_of_vehicles_involved": 1,
+    "property_damage": "YES",
+    "bodily_injuries": 2,
+    "witnesses": 1,
+    "police_report_available": "NO",
+    "total_claim_amount": 60000,
+    "injury_claim": 6000,
+    "property_claim": 9000,
+    "vehicle_claim": 45000,
+    "auto_make": "Volvo",
+    "auto_model": "V70",
+    "auto_year": 2009,
+    "fraud_reported": "Y",
+}
+
+_EXCLUDED_VALUES = [
+    "FEMALE",
+    "Masters",
+    "tech-support",
+    "kayaking",
+    "unmarried",
+    "WV",
+    "Springfield",
+    "4417 Maple Lane",
+    "470312",
+    "908172",
+    "41700",
+    "41,700",
+]
+
+
+@pytest.fixture
+def make_row() -> Callable[..., pd.Series]:
+    def _make(**overrides: Any) -> pd.Series:
+        return pd.Series({**_BASE_ROW, **overrides})
+
+    return _make
+
+
+@pytest.fixture
+def excluded_values() -> list[str]:
+    return _EXCLUDED_VALUES
