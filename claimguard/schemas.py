@@ -43,3 +43,10 @@ class ClaimFacts(BaseModel):
     @property
     def claim_to_premium(self) -> float:
         return self.total_claim_amount / self.policy_annual_premium
+
+
+class RedFlag(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    detail: str
