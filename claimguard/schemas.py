@@ -50,3 +50,13 @@ class RedFlag(BaseModel):
 
     name: str
     detail: str
+
+
+class PolicyPassage(BaseModel):
+    id: str
+    doc: str
+    state: str
+    page: int
+    heading: str
+    text: str
+    score: float | None = None

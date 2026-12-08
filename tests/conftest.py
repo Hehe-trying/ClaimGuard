@@ -1,3 +1,6 @@
+import hashlib
+import math
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -74,3 +77,19 @@ def make_row() -> Callable[..., pd.Series]:
 @pytest.fixture
 def excluded_values() -> list[str]:
     return _EXCLUDED_VALUES
+
+
+def _fake_embed(texts: list[str]) -> list[list[float]]:
+    vectors = []
+    for text in texts:
+        vector = [0.0] * 64
+        for word in re.findall(r"[a-z]+", text.lower()):
+            vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % 64] += 1.0
+        norm = math.sqrt(sum(x * x for x in vector)) or 1.0
+        vectors.append([x / norm for x in vector])
+    return vectors
+
+
+@pytest.fixture
+def fake_embedder() -> Callable[[list[str]], list[list[float]]]:
+    return _fake_embed

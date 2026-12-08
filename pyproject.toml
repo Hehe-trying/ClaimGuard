@@ -65,4 +65,4 @@ extend-exclude = ["docs"]
 [tool.mypy]
 ignore_missing_imports = true
 check_untyped_defs = true
-files = ["claimguard", "tests"]
+files = ["claimguard", "evals", "tests"]
