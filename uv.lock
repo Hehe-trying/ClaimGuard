@@ -356,6 +356,7 @@ source = { editable = "." }
 dependencies = [
     { name = "chromadb" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-sqlite" },
     { name = "mcp" },
@@ -384,6 +385,7 @@ dev = [
 requires-dist = [
     { name = "chromadb", specifier = ">=1.5.9,<2" },
     { name = "fastapi", specifier = ">=0.165.2" },
+    { name = "httpx2", specifier = ">=2.18.1,<3" },
     { name = "langgraph", specifier = ">=1.2.25,<2" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3.1.3,<4" },
     { name = "mcp", specifier = ">=2.3.0,<3" },

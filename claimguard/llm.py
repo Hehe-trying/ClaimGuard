@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-from openai import OpenAI
+import httpx2
+from openai import DefaultHttpxClient, OpenAI
 from pydantic import BaseModel, ValidationError
 
 from claimguard import config
@@ -47,7 +47,6 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    load_dotenv(config.ROOT / ".env")
     provider = os.environ.get("LLM_PROVIDER", "gemini")
     if provider not in PROVIDERS:
         raise ValueError(f"LLM_PROVIDER must be one of {sorted(PROVIDERS)}, not {provider!r}")
@@ -125,8 +124,13 @@ _throttle = Throttle()
 
 @functools.cache
 def _client(provider: str, api_key: str) -> OpenAI:
+    ipv4_only = httpx2.HTTPTransport(local_address="0.0.0.0")
     return OpenAI(
-        base_url=PROVIDERS[provider].base_url, api_key=api_key, max_retries=5, timeout=120
+        base_url=PROVIDERS[provider].base_url,
+        api_key=api_key,
+        max_retries=5,
+        timeout=120,
+        http_client=DefaultHttpxClient(transport=ipv4_only),
     )
 
 
