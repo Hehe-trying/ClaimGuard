@@ -1,5 +1,6 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import pytest
 
@@ -50,10 +51,16 @@ def test_runs_for_lists_newest_first(tmp_path, make_run):
 def test_a_different_schema_version_raises(tmp_path):
     path = tmp_path / "r.sqlite"
     RecordStore(path)
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("UPDATE meta SET value = '0' WHERE key = 'schema_version'")
-    with pytest.raises(RecordStoreMismatch):
+    with pytest.raises(RecordStoreMismatch, match="schema version 0"):
         RecordStore(path)
+
+
+def test_add_claim_skips_an_id_present_only_in_runs(tmp_path, facts, make_run):
+    store = RecordStore(tmp_path / "r.sqlite")
+    store.save_run(make_run(thread_id="t-n", claim_id="N0003", source="new"))
+    assert store.add_claim("IN", facts).claim_id == "N0004"
 
 
 def test_source_of():

@@ -157,11 +157,11 @@ pip users: `uv export --format requirements.txt --no-hashes > requirements.txt`,
 | `GET /claims/form-options` | The allowed values and ranges for the claim form. |
 | `POST /claims` | Files a new claim and triages it. Answers 201 with the policyholder's view (id, time, status), or 422 for a bad value. |
 | `GET /claims/{claim_id}/status` | The policyholder's view of a claim. |
-| `GET /claims` | One row per claim, newest first, with counts by status. Filters: `status`, `resolution`, `decided_by`, `severity`, `state`, `source`, `q`, `received_from`, `received_to`. A blank value means no filter. |
+| `GET /claims` | One row per claim, newest first, with counts by status (`received`, `pending` or `decided`). Filters: `status`, `resolution`, `decided_by`, `severity`, `state`, `source`, `q`, `received_from`, `received_to`. A blank value means no filter. |
 | `GET /claims/{claim_id}` | The adjuster's record of a claim: the facts, every run and the latest run's evidence and assessment. |
 | `GET /health` | The prompt version and thresholds version in use. |
 
-Every triage run is also written to a record store, `.records/claimguard.sqlite`, which feeds the claim list. New claims are kept there too.
+Every triage run from the CLI, the API and the MCP server is also written to a record store, `.records/claimguard.sqlite`, which feeds the claim list (the evals write nothing). New claims are kept there too. Delete `.records/` only together with `.checkpoints/`, or run `uv run python run.py --backfill-records` before filing new claims.
 
 An unknown claim or thread answers 404. A decision on a review that isn't pending (it never paused, or it was already resolved) answers 409, because LangGraph would otherwise drop it silently. A decision without a note answers 422.
 
@@ -224,7 +224,7 @@ cd dashboard && npm ci && npm run dev          # the dashboard, on http://localh
 - `/claim/<id>` shows the claim's status: Received, Approved or In review. An SIU referral shows as In review, and no scores or reasons are shown. A box on `/claim` looks up another claim by id.
 
 **Adjuster**
-- `/adjuster` lists every claim, one row per claim, with counts by status. The filters (status, resolution, decided by, severity, state, source, claim id and a date range) are URL parameters set by a plain GET form, so a filtered view is a shareable link. A box triages a dataset claim by id.
+- `/adjuster` lists every claim, one row per claim, with counts by status. The filters (status, resolution, decided by, severity, state, source, claim id and a date range) are URL parameters set by a plain GET form, so a filtered view is a shareable link. A box triages any claim by id, a dataset claim or a new one.
 - `/adjuster/claims/<id>` is the record of one claim: the facts, every run, the evidence and assessment, and the adjuster's note.
 - `/adjuster/reviews` is the REVIEW queue. `/adjuster/reviews/<thread_id>` shows the evidence in the order the LLM saw it, then the agent's assessment, then Approve and Escalate to SIU buttons that need a note. There is no deny button.
 

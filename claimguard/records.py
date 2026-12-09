@@ -94,7 +94,8 @@ class RecordStore:
             raise RecordStoreMismatch(
                 f"{path} has records schema version {found}; this code reads version "
                 f"{SCHEMA_VERSION}. Move the file aside and run: "
-                "uv run python run.py --backfill-records"
+                "uv run python run.py --backfill-records. Delete .records/ only together "
+                "with .checkpoints/, or backfill before filing new claims"
             )
 
     @contextmanager
@@ -115,7 +116,9 @@ class RecordStore:
     def add_claim(self, policy_state: str, facts: ClaimFacts) -> StoredClaim:
         with self._connect() as conn:
             last = conn.execute(
-                "SELECT MAX(CAST(SUBSTR(claim_id, 2) AS INTEGER)) AS last FROM claims"
+                "SELECT MAX(CAST(SUBSTR(claim_id, 2) AS INTEGER)) AS last FROM "
+                "(SELECT claim_id FROM claims UNION ALL "
+                "SELECT claim_id FROM runs WHERE claim_id LIKE 'N%')"
             ).fetchone()["last"]
             claim = StoredClaim(
                 claim_id=f"N{(last or 0) + 1:04d}",
@@ -129,6 +132,19 @@ class RecordStore:
                 (claim.claim_id, policy_state, facts.model_dump_json(), claim.submitted_at),
             )
         return claim
+
+    def restore_claim(self, claim: StoredClaim) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO claims (claim_id, policy_state, facts, submitted_at) "
+                "VALUES (?, ?, ?, ?)",
+                (
+                    claim.claim_id,
+                    claim.policy_state,
+                    claim.facts.model_dump_json(),
+                    claim.submitted_at,
+                ),
+            )
 
     def get_claim(self, claim_id: str) -> StoredClaim | None:
         with self._connect() as conn:

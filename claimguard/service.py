@@ -26,6 +26,7 @@ from claimguard.schemas import (
     PolicyholderStatus,
     ReviewDecision,
     RunRecord,
+    StoredClaim,
     TriageResult,
     TriageRun,
 )
@@ -126,10 +127,11 @@ def run_record(graph: CompiledStateGraph, thread_id: str) -> RunRecord | None:
     )
 
 
-def _save_run(records: RecordStore, graph: CompiledStateGraph, thread_id: str) -> None:
+def _save_run(records: RecordStore, graph: CompiledStateGraph, thread_id: str) -> RunRecord | None:
     record = run_record(graph, thread_id)
     if record is not None:
         records.save_run(record)
+    return record
 
 
 def backfill_records(
@@ -143,11 +145,21 @@ def backfill_records(
         saved.config["configurable"]["thread_id"] for saved in checkpointer.list(None)
     )
     saved_count = 0
-    for thread_id in thread_ids:
-        record = run_record(graph, thread_id)
-        if record is not None:
-            records.save_run(record)
-            saved_count += 1
+    for thread_id in reversed(list(thread_ids)):
+        record = _save_run(records, graph, thread_id)
+        if record is None:
+            continue
+        saved_count += 1
+        if record.source == "new":
+            values = graph.get_state(_thread(thread_id)).values
+            records.restore_claim(
+                StoredClaim(
+                    claim_id=record.claim_id,
+                    policy_state=values["policy_state"],
+                    facts=ClaimFacts.model_validate(values["facts"]),
+                    submitted_at=record.created_at,
+                )
+            )
     return saved_count
 
 

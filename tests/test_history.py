@@ -3,10 +3,10 @@ import sqlite3
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from claimguard import service
+from claimguard import intake, service
 from claimguard.records import RecordStore, filter_claims
-from claimguard.schemas import ClaimFilters
-from tests.fakes import ESCALATE, FakeLLM, make_deps, reply
+from claimguard.schemas import ClaimFilters, NewClaim
+from tests.fakes import ESCALATE, FakeLLM, make_deps, new_claim, reply
 
 
 def test_triage_writes_a_run(claims, passages, similar_claims, tmp_path):
@@ -58,6 +58,23 @@ def test_backfill_copies_each_run_once(claims, passages, similar_claims, tmp_pat
     assert service.backfill_records(store, saver, deps) == 2
     assert service.backfill_records(store, saver, deps) == 2
     assert len(store.runs_for("C0123")) == len(store.runs_for("C0456")) == 1
+
+
+def test_backfill_restores_a_new_claim_after_a_reset(
+    form_options, passages, similar_claims, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(intake, "form_options", lambda: form_options)
+    saver = InMemorySaver()
+    store_a = RecordStore(tmp_path / "a.sqlite")
+    deps = make_deps(passages, similar_claims, FakeLLM(reply(85, "ESCALATE_SIU")))
+    service.submit_claim(NewClaim.model_validate(new_claim()), store_a, saver, deps)
+    store_b = RecordStore(tmp_path / "b.sqlite")
+    service.backfill_records(store_b, saver, deps)
+    restored, original = store_b.get_claim("N0001"), store_a.get_claim("N0001")
+    assert restored is not None and original is not None
+    assert restored.facts == original.facts
+    assert restored.policy_state == original.policy_state
+    assert store_b.add_claim(original.policy_state, original.facts).claim_id == "N0002"
 
 
 def test_load_claim_finds_a_new_claim(tmp_path, facts):
