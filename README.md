@@ -149,6 +149,41 @@ curl -X POST localhost:8000/reviews/<thread_id> -H 'content-type: application/js
 
 The API has no authentication; see the limitations. Run it with one worker: the SQLite checkpointer is shared across threads behind a lock, not across processes.
 
+## MCP
+
+`mcp_server/server.py` exposes ClaimGuard to an AI client over the Model Context Protocol (the official `mcp` SDK v2, `MCPServer`). Each tool is a thin wrapper over the same functions the CLI and API use, and each call is traced.
+
+| Tool | What it does |
+|---|---|
+| `search_policy(query, policy_state=None)` | The 3 best-matching policy passages, with ids. Read-only. |
+| `find_similar_claims(claim_id)` | The 5 most similar train claims of the same severity, with their outcomes. Read-only. |
+| `triage_claim(claim_id)` | Triages a claim. A REVIEW pauses in the same queue the CLI and API use. |
+| `list_pending_reviews()` | Claims waiting for an adjuster. Read-only. |
+
+There is no tool to submit a review decision ([ADR 0004](docs/adr/0004-mcp-cannot-submit-review-decisions.md)): an AI client can triage a claim and see what's pending, but only a person resolves a review.
+
+Claude Code, from the repo folder:
+
+```sh
+claude mcp add --transport stdio --scope local claimguard -- "$PWD/.venv/bin/python" "$PWD/mcp_server/server.py"
+claude mcp list            # should show claimguard as connected; /mcp in a session lists the tools
+```
+
+Claude Desktop: add this to `~/Library/Application Support/Claude/claude_desktop_config.json` (Settings, Developer, Edit Config), with absolute paths, then quit and reopen the app:
+
+```json
+{
+  "mcpServers": {
+    "claimguard": {
+      "command": "/ABS/PATH/TO/ClaimGuard/.venv/bin/python",
+      "args": ["/ABS/PATH/TO/ClaimGuard/mcp_server/server.py"]
+    }
+  }
+}
+```
+
+The project is installed into its own virtual environment by `uv sync`, so the server finds `claimguard` from any working directory. The Gemini key is read from the repo's `.env`, not from the host's environment.
+
 ## Limitations and next steps
 
 - **The dataset is synthetic, and its one real signal is severity.** No model or prompt can show much on it beyond Major Damage, and 200 test claims give wide intervals.

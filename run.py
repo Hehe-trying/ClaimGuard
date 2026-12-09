@@ -2,10 +2,10 @@ import argparse
 import logging
 
 from claimguard import service, trace
-from claimguard.schemas import ReviewDecision
+from claimguard.schemas import ReviewDecision, TriageRun
 
 
-def print_run(run: service.TriageRun) -> None:
+def print_run(run: TriageRun) -> None:
     r = run.result
     print(f"\nclaim {r.claim_id} ({r.mode} mode): {r.triage_outcome}, decided by {r.decided_by}")
     print(f"fraud score {r.fraud_score} | model score {r.model_score} | LLM score {r.llm_score}")

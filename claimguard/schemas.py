@@ -135,3 +135,13 @@ class PendingReview(BaseModel):
     fraud_score: int | None
     model_score: int
     review_payload: dict[str, Any]
+
+
+class TriageRun(BaseModel):
+    thread_id: str
+    result: TriageResult
+    pending_review: bool
+    resolution: Outcome | None
+    review_decision: dict[str, Any] | None = None
+    referral_packet: str | None = None
+    llm_calls: list[dict[str, Any]] = []

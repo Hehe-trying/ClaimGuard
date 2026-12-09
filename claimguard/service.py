@@ -1,7 +1,6 @@
 import functools
 import sqlite3
 import uuid
-from dataclasses import dataclass, field
 from typing import Any
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -18,6 +17,7 @@ from claimguard.schemas import (
     PendingReview,
     ReviewDecision,
     TriageResult,
+    TriageRun,
 )
 
 
@@ -31,17 +31,6 @@ class ReviewNotFound(LookupError):
 
 class ReviewConflict(RuntimeError):
     pass
-
-
-@dataclass
-class TriageRun:
-    thread_id: str
-    result: TriageResult
-    pending_review: bool
-    resolution: Outcome | None
-    review_decision: dict[str, Any] | None = None
-    referral_packet: str | None = None
-    llm_calls: list[dict[str, Any]] = field(default_factory=list)
 
 
 @functools.cache
