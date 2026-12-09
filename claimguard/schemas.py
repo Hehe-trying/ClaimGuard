@@ -1,13 +1,16 @@
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 IncidentType = Literal[
     "Single Vehicle Collision", "Multi-vehicle Collision", "Vehicle Theft", "Parked Car"
 ]
 Severity = Literal["Trivial Damage", "Minor Damage", "Major Damage", "Total Loss"]
 Authority = Literal["Police", "Fire", "Ambulance", "Other", "None"]
+Outcome = Literal["APPROVE", "REVIEW", "ESCALATE_SIU"]
+Mode = Literal["rules", "model", "agent"]
+DecidedBy = Literal["integrity_check", "fast_track", "rules", "model", "agent", "fallback"]
 
 
 class ClaimFacts(BaseModel):
@@ -68,3 +71,50 @@ class SimilarClaim(BaseModel):
     total_claim_amount: int
     fraud_reported: bool
     score: float
+
+
+class EvidenceBlock(BaseModel):
+    source: Literal["claim_facts", "red_flags", "model_score", "policy_passages", "similar_claims"]
+    summary: str
+    signals: list[str]
+    score: float | None = None
+    items: list[dict[str, Any]] = []
+
+
+class Assessment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "description": "What the LLM writes, and nothing more. Code turns it into a triage outcome."
+        },
+    )
+
+    proposed_outcome: Outcome
+    fraud_score: int = Field(ge=0, le=100)
+    reasons: list[str]
+    cited_passage_ids: list[str]
+    coverage_notes: list[str]
+
+
+class Provenance(BaseModel):
+    model: str | None
+    prompt_version: str
+    thresholds_version: str
+    data_sha256: str
+
+
+class TriageResult(BaseModel):
+    claim_id: str
+    run_id: str
+    mode: Mode
+    triage_outcome: Outcome
+    decided_by: DecidedBy
+    fraud_score: int | None
+    model_score: int
+    llm_score: int | None
+    reasons: list[str]
+    cited_passage_ids: list[str]
+    dropped_citation_ids: list[str]
+    coverage_notes: list[str]
+    fallback: bool
+    provenance: Provenance
