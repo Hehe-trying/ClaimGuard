@@ -139,7 +139,7 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
   - Similar claims' outcomes mostly restate their severity.
   - Coverage notes inform and never move the score.
 - `assess` keeps an attempts counter in state.
-  - On an invalid reply or an API error, the conditional edge retries with the error text. After 2 retries, it sets `fallback=True`.
+  - On an invalid reply or an API error, the conditional edge retries. A validation error is fed back as text; an API error repeats the request. After 2 retries, it sets `fallback=True`.
 - `guardrails.py`:
   - `fraud_score = max(llm_score, model_score − 15)`.
   - It drops cited ids that weren't retrieved, logging each one.
@@ -148,7 +148,7 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
   - After any override, code recomputes every derived field from the fraud score and logs the before and after values.
 - Modes:
   - `rules`: any red flag gives REVIEW; otherwise APPROVE.
-  - `model`: the model score goes through the bands.
+  - `model`: the model score goes through the bands, with the top band capped at REVIEW: without the LLM, nothing reaches ESCALATE_SIU.
   - `agent`: the whole graph.
   - Integrity failures and fast-tracks apply in every mode.
 - `service.triage(claim_id, mode, checkpointer)` creates a uuid thread id and a `run_id`. `run.py --claim` calls it.

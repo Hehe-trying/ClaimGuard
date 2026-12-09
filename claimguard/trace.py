@@ -4,7 +4,7 @@ import os
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from opentelemetry import trace
 
@@ -12,8 +12,6 @@ from claimguard import config
 
 TRACE_FILE: Path = config.TRACES_PATH
 tracer = trace.get_tracer("claimguard")
-
-Node = Callable[[Any], dict[str, Any]]
 
 
 def setup_tracing() -> None:
@@ -39,8 +37,8 @@ def _summary(value: Any) -> Any:
     return value
 
 
-def traced(node: str) -> Callable[[Node], Node]:
-    def decorator(fn: Node) -> Node:
+def traced[F: Callable[[Any], dict[str, Any]]](node: str) -> Callable[[F], F]:
+    def decorator(fn: F) -> F:
         @functools.wraps(fn)
         def wrapper(state: dict[str, Any]) -> dict[str, Any]:
             start = time.perf_counter()
@@ -73,7 +71,7 @@ def traced(node: str) -> Callable[[Node], Node]:
                 f.write(json.dumps(line, default=str) + "\n")
             return out
 
-        return wrapper
+        return cast(F, wrapper)
 
     return decorator
 

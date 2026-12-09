@@ -63,6 +63,16 @@ def load_split(split: Split, directory: Path = config.PROCESSED_DIR) -> pd.DataF
     return read_claims_csv(split_path(split, directory))
 
 
+def find_claim(claim_id: str, directory: Path = config.PROCESSED_DIR) -> tuple[pd.Series, Split]:
+    splits: tuple[Split, ...] = ("train", "test")
+    for split in splits:
+        frame = load_split(split, directory)
+        match = frame[frame["claim_id"] == claim_id]
+        if len(match):
+            return match.iloc[0], split
+    raise KeyError(f"no claim {claim_id!r} in the train or test split")
+
+
 def claim_facts(row: pd.Series) -> ClaimFacts:
     values: dict[str, object] = {}
     for name in config.CLAIM_FACTS:

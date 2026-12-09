@@ -80,9 +80,10 @@ class Completion[T: BaseModel]:
 
 
 class InvalidReply(Exception):
-    def __init__(self, error: str, content: str, usage: Usage, latency_ms: int) -> None:
+    def __init__(self, error: str, content: str, usage: Usage, latency_ms: int, model: str) -> None:
         super().__init__(error)
-        self.error, self.content, self.usage, self.latency_ms = error, content, usage, latency_ms
+        self.error, self.content, self.usage = error, content, usage
+        self.latency_ms, self.model = latency_ms, model
 
 
 def build_request(
@@ -167,7 +168,7 @@ def complete[T: BaseModel](
     try:
         value = schema.model_validate_json(content)
     except ValidationError as error:
-        raise InvalidReply(str(error), content, usage, latency_ms) from error
+        raise InvalidReply(str(error), content, usage, latency_ms, settings.model) from error
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     entry = {

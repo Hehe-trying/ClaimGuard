@@ -56,6 +56,7 @@ def test_invalid_reply_raises_and_is_not_cached(tmp_path) -> None:
     with pytest.raises(llm.InvalidReply) as raised:
         llm.complete(MESSAGES, Answer, GEMINI, client, tmp_path)
     assert "outcome" in raised.value.error and raised.value.usage.input_tokens == 1000
+    assert raised.value.model == "gemini-3.5-flash-lite"
     assert list(tmp_path.iterdir()) == []
 
     again = llm.complete(MESSAGES, Answer, GEMINI, client, tmp_path)
