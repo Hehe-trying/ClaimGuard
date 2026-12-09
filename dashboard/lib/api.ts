@@ -35,3 +35,20 @@ export function detailOf(body: unknown): string {
   }
   return "The API returned an error.";
 }
+
+export async function forward(path: string, request: Request): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: await request.text(),
+      cache: "no-store",
+    });
+  } catch {
+    return Response.json({ detail: UNREACHABLE }, { status: 502 });
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) return Response.json({ detail: detailOf(body) }, { status: response.status });
+  return Response.json(body, { status: response.status });
+}

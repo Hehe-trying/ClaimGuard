@@ -285,3 +285,68 @@ button.escalate {
   max-height: 420px;
   overflow: auto;
 }
+
+.topbar nav {
+  display: flex;
+  gap: 16px;
+}
+
+.topbar nav a {
+  color: #c9d1dd;
+  text-decoration: none;
+}
+
+.topbar nav a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.sides .card ul {
+  list-style: none;
+  padding: 0;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin: 16px 0;
+}
+
+.filters label {
+  display: grid;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.status {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.status.received {
+  color: var(--muted);
+  background: #eef0f3;
+}
+
+.status.pending {
+  color: var(--review);
+  background: var(--review-bg);
+}
+
+.status.decided {
+  color: var(--approve);
+  background: var(--approve-bg);
+}

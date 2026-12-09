@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiError, getJson } from "@/lib/api";
 import type { PendingReview } from "@/lib/types";
-import { ErrorCard, formatTime } from "../../ui";
+import { ErrorCard, formatTime } from "../../../ui";
 import { DecisionForm } from "./decision-form";
 import { Assessment, Evidence } from "./evidence";
 
@@ -23,7 +23,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ threadI
   return (
     <>
       <p>
-        <Link href="/">← All pending reviews</Link>
+        <Link href="/adjuster/reviews">← All pending reviews</Link>
       </p>
       <h1>Claim {review.claim_id}</h1>
       <p className="muted">

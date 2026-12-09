@@ -90,3 +90,138 @@ export interface TriageRun {
   review_decision: ReviewDecision | null;
   referral_packet: string | null;
 }
+
+export type Severity = "Trivial Damage" | "Minor Damage" | "Major Damage" | "Total Loss";
+export type ClaimSource = "dataset" | "new";
+export type RunStatus = "pending" | "decided";
+export type ClaimStatus = "received" | "pending" | "decided";
+export type Mode = "rules" | "model" | "agent";
+
+export const CLAIM_STATUSES: ClaimStatus[] = ["received", "pending", "decided"];
+export const RESOLUTIONS: Decision[] = ["APPROVE", "ESCALATE_SIU"];
+export const DECIDERS: (DecidedBy | "adjuster")[] = [
+  "integrity_check",
+  "fast_track",
+  "rules",
+  "model",
+  "agent",
+  "fallback",
+  "adjuster",
+];
+export const SOURCES: ClaimSource[] = ["dataset", "new"];
+
+export interface RunRecord {
+  thread_id: string;
+  claim_id: string;
+  source: ClaimSource;
+  mode: Mode;
+  incident_severity: Severity;
+  policy_state: string;
+  triage_outcome: Outcome;
+  decided_by: DecidedBy;
+  fraud_score: number | null;
+  model_score: number;
+  status: RunStatus;
+  resolution: Outcome | null;
+  review_decision: Decision | null;
+  review_note: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClaimSummary {
+  claim_id: string;
+  source: ClaimSource;
+  status: ClaimStatus;
+  incident_severity: Severity;
+  policy_state: string;
+  received_at: string;
+  latest_run: RunRecord | null;
+}
+
+export interface ClaimList {
+  counts: Record<string, number>;
+  claims: ClaimSummary[];
+}
+
+export interface ClaimFacts {
+  incident_type: string;
+  collision_type: string | null;
+  incident_severity: Severity;
+  authorities_contacted: string;
+  police_report_available: boolean | null;
+  witnesses: number;
+  bodily_injuries: number;
+  number_of_vehicles_involved: number;
+  property_damage: boolean | null;
+  incident_hour_of_the_day: number;
+  incident_date: string;
+  total_claim_amount: number;
+  injury_claim: number;
+  property_claim: number;
+  vehicle_claim: number;
+  policy_bind_date: string;
+  policy_csl: string;
+  policy_deductable: number;
+  policy_annual_premium: number;
+  auto_make: string;
+  auto_model: string;
+  auto_year: number;
+}
+
+export interface ClaimRecord {
+  claim_id: string;
+  source: ClaimSource;
+  policy_state: string;
+  received_at: string | null;
+  facts: ClaimFacts;
+  runs: RunRecord[];
+  latest: TriageRun | null;
+  review_payload: ReviewPayload | null;
+}
+
+export interface FormOptions {
+  incident_type: string[];
+  collision_type: string[];
+  incident_severity: string[];
+  authorities_contacted: string[];
+  policy_state: string[];
+  policy_csl: string[];
+  policy_deductable: number[];
+  auto_models: Record<string, string[]>;
+  auto_year_min: number;
+  auto_year_max: number;
+  ranges: Record<string, [number, number]>;
+}
+
+export interface NewClaim {
+  incident_type: string;
+  collision_type: string | null;
+  incident_severity: Severity;
+  authorities_contacted: string;
+  police_report_available: boolean | null;
+  witnesses: number;
+  bodily_injuries: number;
+  number_of_vehicles_involved: number;
+  property_damage: boolean | null;
+  incident_hour_of_the_day: number;
+  incident_date: string;
+  injury_claim: number;
+  property_claim: number;
+  vehicle_claim: number;
+  policy_bind_date: string;
+  policy_csl: string;
+  policy_deductable: number;
+  policy_annual_premium: number;
+  auto_make: string;
+  auto_model: string;
+  auto_year: number;
+  policy_state: string;
+}
+
+export interface ClaimStatusView {
+  claim_id: string;
+  received_at: string;
+  status: "Received" | "Approved" | "In review";
+}

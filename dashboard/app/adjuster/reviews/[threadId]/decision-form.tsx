@@ -79,7 +79,7 @@ function Resolved({ run }: { run: TriageRun }) {
         </>
       )}
       <p>
-        <Link href="/">Back to the queue</Link>
+        <Link href="/adjuster/reviews">Back to the queue</Link>
       </p>
     </section>
   );

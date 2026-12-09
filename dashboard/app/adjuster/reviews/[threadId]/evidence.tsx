@@ -5,7 +5,7 @@ import type {
   SimilarClaim,
   TriageResult,
 } from "@/lib/types";
-import { OutcomeBadge, formatMoney } from "../../ui";
+import { OutcomeBadge, formatMoney } from "../../../ui";
 
 const TITLES: Record<EvidenceSource, string> = {
   claim_facts: "Claim facts",

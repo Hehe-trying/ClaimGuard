@@ -1,8 +1,16 @@
 import Link from "next/link";
-import type { Outcome } from "@/lib/types";
+import type { Outcome, RunRecord } from "@/lib/types";
 
 export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
   return <span className={`badge ${outcome.toLowerCase()}`}>{outcome}</span>;
+}
+
+export function StatusBadge({ status }: { status: string }) {
+  return <span className={`status ${status}`}>{status}</span>;
+}
+
+export function decider(run: RunRecord): string {
+  return run.review_decision ? "adjuster" : run.decided_by;
 }
 
 export function ErrorCard({ message }: { message: string }) {
@@ -10,7 +18,7 @@ export function ErrorCard({ message }: { message: string }) {
     <div className="card error-card">
       <p>{message}</p>
       <p>
-        <Link href="/">Back to the queue</Link>
+        <Link href="/">Back to the start</Link>
       </p>
     </div>
   );
