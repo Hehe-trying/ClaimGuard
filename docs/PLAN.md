@@ -172,7 +172,7 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
 - `queue_review` is traced and writes the "paused" line. `human_review` isn't decorated.
   - `human_review` calls `interrupt(review_payload)`: the claim summary, then the evidence, with the assessment last.
   - It writes its trace line after `interrupt()` returns.
-- `ReviewDecision` is `{decision: approve | escalate_siu, note}`, and the note is required. State records whether the decision agrees with the assessment's proposed outcome.
+- `ReviewDecision` is `{decision: APPROVE | ESCALATE_SIU, note}`, and the note is required. The CLI takes the lower-case `approve | escalate_siu`. State records whether the decision agrees with the assessment's proposed outcome.
 - The CLI and API use `SqliteSaver` at `.checkpoints/claimguard.sqlite`.
 - `service.list_pending_reviews(claim_id=None)` lists paused claims.
 - `service.resume_review(thread_id, decision)` raises "not found" for an unknown thread and "conflict" when nothing is pending. The API maps these to 404 and 409.

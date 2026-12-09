@@ -2,19 +2,10 @@ import argparse
 import logging
 
 from claimguard import service, trace
+from claimguard.schemas import ReviewDecision
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Triage an auto-insurance claim.")
-    parser.add_argument("--claim", required=True, help="a claim id, such as C0001")
-    parser.add_argument("--mode", choices=["rules", "model", "agent"], default="agent")
-    args = parser.parse_args()
-
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    logging.getLogger("claimguard").setLevel(logging.INFO)
-    trace.setup_tracing()
-
-    run = service.triage(args.claim, args.mode)
+def print_run(run: service.TriageRun) -> None:
     r = run.result
     print(f"\nclaim {r.claim_id} ({r.mode} mode): {r.triage_outcome}, decided by {r.decided_by}")
     print(f"fraud score {r.fraud_score} | model score {r.model_score} | LLM score {r.llm_score}")
@@ -32,8 +23,57 @@ def main() -> None:
             f"{call['latency_ms']} ms, cache hit {call['cache_hit']}, error {call['error']}"
         )
     print(f"run {r.run_id} | thread {run.thread_id} | prompt {r.provenance.prompt_version}")
+    if run.pending_review:
+        print(
+            "\nPaused for an adjuster. Resume with:\n"
+            f'  uv run python run.py --resume {run.thread_id} --decision approve --note "..."'
+        )
+    else:
+        print(f"resolution: {run.resolution}")
+    if run.review_decision:
+        d = run.review_decision
+        print(
+            f"review decision: {d['decision']} ({d['note']}); "
+            f"agrees with the assessment: {d['agrees_with_assessment']}"
+        )
     if run.referral_packet:
         print("\n" + run.referral_packet)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Triage auto-insurance claims.")
+    command = parser.add_mutually_exclusive_group(required=True)
+    command.add_argument("--claim", help="triage a claim id, such as C0001")
+    command.add_argument("--list-pending", action="store_true", help="list pending reviews")
+    command.add_argument("--resume", metavar="THREAD_ID", help="resume a pending review")
+    parser.add_argument("--mode", choices=["rules", "model", "agent"], default="agent")
+    parser.add_argument("--decision", choices=["approve", "escalate_siu"])
+    parser.add_argument("--note", help="the adjuster's reason for the decision (required)")
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger("claimguard").setLevel(logging.INFO)
+    trace.setup_tracing()
+
+    if args.claim:
+        print_run(service.triage(args.claim, args.mode))
+    elif args.list_pending:
+        reviews = service.list_pending_reviews()
+        print(f"{len(reviews)} pending review(s)")
+        for review in reviews:
+            print(
+                f"  {review.thread_id}  {review.claim_id}  paused {review.paused_at[:19]}  "
+                f"decided by {review.decided_by}  fraud score {review.fraud_score}  "
+                f"model score {review.model_score}"
+            )
+    else:
+        if not (args.decision and args.note):
+            parser.error("--resume needs --decision and --note")
+        decision = ReviewDecision(decision=args.decision.upper(), note=args.note)
+        try:
+            print_run(service.resume_review(args.resume, decision))
+        except (service.ReviewNotFound, service.ReviewConflict) as error:
+            parser.exit(1, f"error: {error}\n")
 
 
 if __name__ == "__main__":
