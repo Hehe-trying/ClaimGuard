@@ -1,5 +1,6 @@
 import logging
 import operator
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
@@ -7,7 +8,7 @@ from typing import Annotated, Any, Literal, TypedDict
 import openai
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import Checkpointer
+from langgraph.types import Checkpointer, interrupt
 
 from claimguard import (
     classifier,
@@ -20,6 +21,7 @@ from claimguard import (
     rag,
     red_flags,
     similar,
+    trace,
 )
 from claimguard.schemas import (
     Assessment,
@@ -28,6 +30,7 @@ from claimguard.schemas import (
     PolicyPassage,
     Provenance,
     RedFlag,
+    ReviewDecision,
     SimilarClaim,
     TriageResult,
 )
@@ -55,6 +58,8 @@ class ClaimState(TypedDict, total=False):
     fallback: bool
     llm_calls: Annotated[list[dict[str, Any]], operator.add]
     result: dict[str, Any]
+    review_status: str
+    review_decision: dict[str, Any]
     referral_packet: str
 
 
@@ -95,13 +100,24 @@ def evidence_blocks(state: ClaimState) -> list[EvidenceBlock]:
     )
 
 
-def route(state: ClaimState) -> Literal["referral", "__end__"]:
-    if state["result"]["triage_outcome"] == "ESCALATE_SIU":
+def route(state: ClaimState) -> Literal["referral", "queue_review", "__end__"]:
+    outcome = state["result"]["triage_outcome"]
+    if outcome == "ESCALATE_SIU":
+        return "referral"
+    if outcome == "REVIEW":
+        return "queue_review"
+    return "__end__"
+
+
+def after_review(state: ClaimState) -> Literal["referral", "__end__"]:
+    if state["review_decision"]["decision"] == "ESCALATE_SIU":
         return "referral"
     return "__end__"
 
 
-def after_red_flags(state: ClaimState) -> Literal["retrieve_policy", "referral", "__end__"]:
+def after_red_flags(
+    state: ClaimState,
+) -> Literal["retrieve_policy", "referral", "queue_review", "__end__"]:
     if state.get("result") is None:
         return "retrieve_policy"
     return route(state)
@@ -300,10 +316,37 @@ def build_graph(checkpointer: Checkpointer, deps: Deps | None = None) -> Compile
             )
         }
 
+    @traced("queue_review")
+    def queue_review(state: ClaimState) -> dict[str, Any]:
+        return {"review_status": "pending"}
+
+    def human_review(state: ClaimState) -> dict[str, Any]:
+        result = TriageResult.model_validate(state["result"])
+        payload = evidence.review_payload(state["claim_id"], evidence_blocks(state), result)
+        answer = interrupt(payload)
+        start = time.perf_counter()
+        decision = ReviewDecision.model_validate(answer)
+        proposed = (state.get("assessment") or {}).get("proposed_outcome")
+        agrees = None if proposed in (None, "REVIEW") else decision.decision == proposed
+        update = {
+            "review_status": "resolved",
+            "review_decision": {**decision.model_dump(), "agrees_with_assessment": agrees},
+        }
+        trace.write_line(dict(state), "human_review", update, start)
+        return update
+
     @traced("referral")
     def referral(state: ClaimState) -> dict[str, Any]:
         result = TriageResult.model_validate(state["result"])
-        packet = evidence.referral_packet(state["claim_id"], evidence_blocks(state), result)
+        review = state.get("review_decision")
+        packet = evidence.referral_packet(
+            state["claim_id"],
+            evidence_blocks(state),
+            result,
+            ReviewDecision.model_validate({"decision": review["decision"], "note": review["note"]})
+            if review
+            else None,
+        )
         return {"referral_packet": packet}
 
     graph = StateGraph(ClaimState)
@@ -312,6 +355,8 @@ def build_graph(checkpointer: Checkpointer, deps: Deps | None = None) -> Compile
     graph.add_node("similar_claims", similar_claims)
     graph.add_node("assess", assess)
     graph.add_node("guardrails", apply_guardrails)
+    graph.add_node("queue_review", queue_review)
+    graph.add_node("human_review", human_review)
     graph.add_node("referral", referral)
 
     graph.add_edge(START, "red_flags")
@@ -320,5 +365,7 @@ def build_graph(checkpointer: Checkpointer, deps: Deps | None = None) -> Compile
     graph.add_edge("similar_claims", "assess")
     graph.add_conditional_edges("assess", after_assess)
     graph.add_conditional_edges("guardrails", route)
+    graph.add_edge("queue_review", "human_review")
+    graph.add_conditional_edges("human_review", after_review)
     graph.add_edge("referral", END)
     return graph.compile(checkpointer=checkpointer)

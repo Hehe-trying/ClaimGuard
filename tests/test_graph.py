@@ -1,42 +1,11 @@
 import uuid
 
-import httpx2
-import openai
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from claimguard import data, llm, service, trace
+from claimguard import data, service, trace
 from claimguard.graph import MAX_RETRIES, Deps, build_graph
-
-INVALID = "invalid"
-API_ERROR = "api_error"
-PASSAGE = "test-in-doc:p004:k01"
-
-
-def reply(score: int, outcome: str = "REVIEW", cited: list[str] | None = None) -> dict:
-    return {
-        "proposed_outcome": outcome,
-        "fraud_score": score,
-        "reasons": ["Major damage on a large claim."],
-        "cited_passage_ids": [PASSAGE] if cited is None else cited,
-        "coverage_notes": [],
-    }
-
-
-class FakeLLM:
-    def __init__(self, *script: dict | str) -> None:
-        self.script = list(script)
-        self.messages: list[list[dict[str, str]]] = []
-
-    def __call__(self, messages, schema):
-        self.messages.append(messages)
-        step = self.script.pop(0)
-        usage = llm.Usage(input_tokens=1200, output_tokens=90)
-        if step == INVALID:
-            raise llm.InvalidReply("fraud_score: must be at most 100", "{}", usage, 800, "fake")
-        if step == API_ERROR:
-            raise openai.APIConnectionError(request=httpx2.Request("POST", "http://test"))
-        return llm.Completion(schema.model_validate(step), usage, 800, False, "key", "fake")
+from tests.fakes import API_ERROR, INVALID, PASSAGE, FakeLLM, reply
 
 
 @pytest.fixture(autouse=True)
@@ -89,7 +58,8 @@ def test_a_valid_reply_goes_through_every_node(run, make_row, trace_file) -> Non
     assert (result["fraud_score"], result["llm_score"]) == (55, 55)
     assert result["cited_passage_ids"] == [PASSAGE] and len(fake.messages) == 1
     nodes = [line["node"] for line in trace.read_trace("run-test", trace_file)]
-    assert nodes == ["red_flags", "retrieve_policy", "similar_claims", "assess", "guardrails"]
+    expected = ["red_flags", "retrieve_policy", "similar_claims", "assess", "guardrails"]
+    assert nodes == [*expected, "queue_review"]
 
 
 def test_an_invalid_reply_is_retried_with_the_error(run, make_row) -> None:
@@ -179,7 +149,8 @@ def test_service_triage_returns_the_result_and_a_fresh_thread(make_row, monkeypa
         complete=FakeLLM(reply(20, "APPROVE", cited=[]), reply(20, "APPROVE", cited=[])),
         data_sha256="0" * 64,
     )
-    first = service.triage("C0123", "agent", deps=deps)
-    second = service.triage("C0123", "agent", deps=deps)
+    saver = InMemorySaver()
+    first = service.triage("C0123", "agent", saver, deps)
+    second = service.triage("C0123", "agent", saver, deps)
     assert first.result.triage_outcome == "APPROVE" and first.thread_id != second.thread_id
     assert first.result.run_id != second.result.run_id

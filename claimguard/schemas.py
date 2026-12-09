@@ -118,3 +118,20 @@ class TriageResult(BaseModel):
     coverage_notes: list[str]
     fallback: bool
     provenance: Provenance
+
+
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    decision: Literal["APPROVE", "ESCALATE_SIU"]
+    note: str = Field(min_length=1)
+
+
+class PendingReview(BaseModel):
+    thread_id: str
+    claim_id: str
+    paused_at: str
+    decided_by: DecidedBy
+    fraud_score: int | None
+    model_score: int
+    review_payload: dict[str, Any]

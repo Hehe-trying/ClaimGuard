@@ -6,6 +6,7 @@ from claimguard.schemas import (
     EvidenceBlock,
     PolicyPassage,
     RedFlag,
+    ReviewDecision,
     SimilarClaim,
     TriageResult,
 )
@@ -131,13 +132,24 @@ def review_payload(
     }
 
 
-def referral_packet(claim_id: str, blocks: list[EvidenceBlock], result: TriageResult) -> str:
+def referral_packet(
+    claim_id: str,
+    blocks: list[EvidenceBlock],
+    result: TriageResult,
+    review: ReviewDecision | None = None,
+) -> str:
     by_source = {block.source: block for block in blocks}
     cited = [p for p in by_source["policy_passages"].items if p["id"] in result.cited_passage_ids]
     prov = result.provenance
+    escalated_by = (
+        f"Escalated by the adjuster from REVIEW. Adjuster's note: {review.note}"
+        if review
+        else "Escalated by triage."
+    )
     lines = [
         f"# SIU referral: claim {claim_id}",
         "",
+        escalated_by,
         f"Fraud score {result.fraud_score} (model score {result.model_score}).",
         f"Prompt {prov.prompt_version}, thresholds v{prov.thresholds_version}, model {prov.model}.",
         "",
@@ -158,6 +170,9 @@ def referral_packet(claim_id: str, blocks: list[EvidenceBlock], result: TriageRe
         "",
         "## Coverage notes",
         *([f"- {note}" for note in result.coverage_notes] or ["- None."]),
+        "",
+        "## Similar past claims",
+        *([f"- {s}" for s in by_source["similar_claims"].signals] or ["- None."]),
         "",
         "## Not available to the agent",
         *[f"- {item.capitalize()}" for item in NOT_AVAILABLE],

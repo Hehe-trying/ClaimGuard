@@ -58,22 +58,33 @@ def traced[F: Callable[[Any], dict[str, Any]]](node: str) -> Callable[[F], F]:
                     span.set_attribute("gen_ai.usage.input_tokens", tokens["input"])
                     span.set_attribute("gen_ai.usage.output_tokens", tokens["output"])
                     span.set_attribute("claimguard.cache_hit", bool(cache_hit))
-            line = {
-                "run_id": state.get("run_id"),
-                "node": node,
-                "input_summary": {"claim_id": state.get("claim_id"), "mode": state.get("mode")},
-                "output": {k: _summary(v) for k, v in out.items() if k != "facts"},
-                "latency_ms": round((time.perf_counter() - start) * 1000, 1),
-                "tokens": tokens,
-                "cache_hit": cache_hit,
-            }
-            with TRACE_FILE.open("a") as f:
-                f.write(json.dumps(line, default=str) + "\n")
+            write_line(state, node, out, start, tokens, cache_hit)
             return out
 
         return cast(F, wrapper)
 
     return decorator
+
+
+def write_line(
+    state: dict[str, Any],
+    node: str,
+    out: dict[str, Any],
+    start: float,
+    tokens: dict[str, int] | None = None,
+    cache_hit: bool | None = None,
+) -> None:
+    line = {
+        "run_id": state.get("run_id"),
+        "node": node,
+        "input_summary": {"claim_id": state.get("claim_id"), "mode": state.get("mode")},
+        "output": {k: _summary(v) for k, v in out.items() if k != "facts"},
+        "latency_ms": round((time.perf_counter() - start) * 1000, 1),
+        "tokens": tokens or {"input": 0, "output": 0},
+        "cache_hit": cache_hit,
+    }
+    with TRACE_FILE.open("a") as f:
+        f.write(json.dumps(line, default=str) + "\n")
 
 
 def read_trace(run_id: str, path: Path | None = None) -> list[dict[str, Any]]:
