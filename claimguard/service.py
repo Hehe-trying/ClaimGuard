@@ -2,7 +2,7 @@ import functools
 import logging
 import sqlite3
 import uuid
-from typing import Any
+from typing import Any, cast
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -10,10 +10,14 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
 from claimguard import config, data, intake
-from claimguard.graph import Deps, build_graph
-from claimguard.records import RecordStore, source_of
+from claimguard.evidence import review_payload
+from claimguard.graph import ClaimState, Deps, build_graph, evidence_blocks
+from claimguard.records import RecordStore, filter_claims, source_of
 from claimguard.schemas import (
     ClaimFacts,
+    ClaimFilters,
+    ClaimList,
+    ClaimRecord,
     ClaimStatusView,
     Mode,
     NewClaim,
@@ -280,3 +284,46 @@ def submit_claim(
     except Exception:
         log.exception("triage failed for new claim %s", claim_id)
     return claim_status(claim_id, records)
+
+
+def list_claims(filters: ClaimFilters, records: RecordStore) -> ClaimList:
+    everything = records.claim_summaries()
+    counts = {"received": 0, "pending": 0, "decided": 0}
+    for claim in everything:
+        counts[claim.status] += 1
+    return ClaimList(counts=counts, claims=filter_claims(everything, filters))
+
+
+def claim_record(
+    claim_id: str,
+    records: RecordStore,
+    checkpointer: BaseCheckpointSaver | None = None,
+    deps: Deps | None = None,
+) -> ClaimRecord:
+    facts, policy_state = load_claim(claim_id, records)
+    runs = records.runs_for(claim_id)
+    stored = records.get_claim(claim_id)
+    latest = None
+    payload = None
+    if runs:
+        graph = build_graph(checkpointer or default_checkpointer(), deps)
+        snapshot = graph.get_state(_thread(runs[0].thread_id))
+        if "result" in snapshot.values:
+            latest = _run_from_state(runs[0].thread_id, snapshot)
+            payload = review_payload(
+                claim_id, evidence_blocks(cast(ClaimState, snapshot.values)), latest.result
+            )
+    if stored is not None:
+        received_at: str | None = stored.submitted_at
+    else:
+        received_at = runs[-1].created_at if runs else None
+    return ClaimRecord(
+        claim_id=claim_id,
+        source=source_of(claim_id),
+        policy_state=policy_state,
+        received_at=received_at,
+        facts=facts,
+        runs=runs,
+        latest=latest,
+        review_payload=payload,
+    )

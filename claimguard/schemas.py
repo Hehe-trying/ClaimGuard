@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 IncidentType = Literal[
     "Single Vehicle Collision", "Multi-vehicle Collision", "Vehicle Theft", "Parked Car"
@@ -244,3 +244,49 @@ class ClaimStatusView(BaseModel):
     claim_id: str
     received_at: str
     status: PolicyholderStatus
+
+
+ClaimStatus = Literal["received", "pending", "decided"]
+
+
+class ClaimSummary(BaseModel):
+    claim_id: str
+    source: ClaimSource
+    status: ClaimStatus
+    incident_severity: Severity
+    policy_state: str
+    received_at: str
+    latest_run: RunRecord | None
+
+
+class ClaimFilters(BaseModel):
+    status: ClaimStatus | None = None
+    resolution: Literal["APPROVE", "ESCALATE_SIU"] | None = None
+    decided_by: DecidedBy | Literal["adjuster"] | None = None
+    severity: Severity | None = None
+    state: str | None = None
+    source: ClaimSource | None = None
+    q: str | None = None
+    received_from: date | None = None
+    received_to: date | None = None
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def blank_means_no_filter(cls, value: Any) -> Any:
+        return None if value == "" else value
+
+
+class ClaimList(BaseModel):
+    counts: dict[str, int]
+    claims: list[ClaimSummary]
+
+
+class ClaimRecord(BaseModel):
+    claim_id: str
+    source: ClaimSource
+    policy_state: str
+    received_at: str | None
+    facts: ClaimFacts
+    runs: list[RunRecord]
+    latest: TriageRun | None
+    review_payload: dict[str, Any] | None

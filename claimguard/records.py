@@ -4,7 +4,15 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from claimguard.schemas import ClaimFacts, ClaimSource, RunRecord, StoredClaim
+from claimguard.schemas import (
+    ClaimFacts,
+    ClaimFilters,
+    ClaimSource,
+    ClaimStatus,
+    ClaimSummary,
+    RunRecord,
+    StoredClaim,
+)
 
 SCHEMA_VERSION = 1
 
@@ -25,6 +33,38 @@ class RecordStoreMismatch(RuntimeError):
 
 def source_of(claim_id: str) -> ClaimSource:
     return "new" if claim_id.startswith("N") else "dataset"
+
+
+def filter_claims(claims: list[ClaimSummary], filters: ClaimFilters) -> list[ClaimSummary]:
+    kept = []
+    for claim in claims:
+        run = claim.latest_run
+        if filters.status and claim.status != filters.status:
+            continue
+        if filters.resolution and (run is None or run.resolution != filters.resolution):
+            continue
+        if filters.decided_by == "adjuster":
+            if run is None or run.review_decision is None:
+                continue
+        elif filters.decided_by and (
+            run is None or run.review_decision is not None or run.decided_by != filters.decided_by
+        ):
+            continue
+        if filters.severity and claim.incident_severity != filters.severity:
+            continue
+        if filters.state and claim.policy_state != filters.state:
+            continue
+        if filters.source and claim.source != filters.source:
+            continue
+        if filters.q and filters.q.lower() not in claim.claim_id.lower():
+            continue
+        received_on = claim.received_at[:10]
+        if filters.received_from and received_on < filters.received_from.isoformat():
+            continue
+        if filters.received_to and received_on > filters.received_to.isoformat():
+            continue
+        kept.append(claim)
+    return kept
 
 
 class RecordStore:
@@ -117,3 +157,46 @@ class RecordStore:
                 "SELECT * FROM runs WHERE claim_id = ? ORDER BY created_at DESC", (claim_id,)
             ).fetchall()
         return [RunRecord.model_validate(dict(row)) for row in rows]
+
+    def claim_summaries(self) -> list[ClaimSummary]:
+        with self._connect() as conn:
+            claim_rows = conn.execute("SELECT * FROM claims").fetchall()
+            run_rows = conn.execute("SELECT * FROM runs ORDER BY created_at DESC").fetchall()
+        stored = {row["claim_id"]: row for row in claim_rows}
+        runs_by_claim: dict[str, list[RunRecord]] = {}
+        for row in run_rows:
+            run = RunRecord.model_validate(dict(row))
+            runs_by_claim.setdefault(run.claim_id, []).append(run)
+        summaries = []
+        for claim_id in stored.keys() | runs_by_claim.keys():
+            runs = runs_by_claim.get(claim_id, [])
+            latest = runs[0] if runs else None
+            if latest is not None:
+                severity = latest.incident_severity
+                policy_state = latest.policy_state
+                status: ClaimStatus = latest.status
+            else:
+                facts = ClaimFacts.model_validate_json(stored[claim_id]["facts"])
+                severity = facts.incident_severity
+                policy_state = stored[claim_id]["policy_state"]
+                status = "received"
+            if claim_id in stored:
+                received_at = stored[claim_id]["submitted_at"]
+            else:
+                received_at = runs[-1].created_at
+            summaries.append(
+                ClaimSummary(
+                    claim_id=claim_id,
+                    source=source_of(claim_id),
+                    status=status,
+                    incident_severity=severity,
+                    policy_state=policy_state,
+                    received_at=received_at,
+                    latest_run=latest,
+                )
+            )
+        return sorted(
+            summaries,
+            key=lambda s: s.latest_run.updated_at if s.latest_run else s.received_at,
+            reverse=True,
+        )
