@@ -15,6 +15,7 @@ from claimguard.schemas import ClaimFacts, SimilarClaim
 
 COLLECTION = "similar_claims"
 K = 5
+CANDIDATES = 30
 SITUATION_VERSION = "1"
 
 
@@ -96,12 +97,19 @@ def find_similar(
     }
     result = collection.query(
         query_embeddings=embedder([data.build_situation(facts)]),  # type: ignore[arg-type]
-        n_results=k,
+        n_results=max(k, CANDIDATES),
         where=where,
         include=["documents", "metadatas", "distances"],
     )
     texts, metas = result["documents"][0], result["metadatas"][0]  # type: ignore[index]
     distances = result["distances"][0]  # type: ignore[index]
+    ranked = sorted(
+        zip(distances, texts, metas, strict=True), key=lambda c: (c[0], str(c[2]["claim_id"]))
+    )
+    if len(ranked) == max(k, CANDIDATES) and len(ranked) > k and ranked[-1][0] == ranked[k - 1][0]:
+        raise RuntimeError(
+            f"a tie at place {k} runs past {CANDIDATES} candidates: raise CANDIDATES"
+        )
     return [
         SimilarClaim(
             claim_id=str(meta["claim_id"]),
@@ -110,7 +118,7 @@ def find_similar(
             fraud_reported=bool(meta["fraud_reported"]),
             score=round(1 - distance, 4),
         )
-        for text, meta, distance in zip(texts, metas, distances, strict=True)
+        for distance, text, meta in ranked[:k]
     ]
 
 

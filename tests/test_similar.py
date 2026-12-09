@@ -1,3 +1,5 @@
+from typing import Any
+
 import pandas as pd
 import pytest
 
@@ -60,3 +62,50 @@ def test_index_holds_only_the_frame_it_was_given(collection, train_frame) -> Non
 
 def test_index_key_changes_with_the_train_file() -> None:
     assert similar.index_key("a" * 64) != similar.index_key("b" * 64)
+
+
+class OrderedCollection:
+    def __init__(self, ids: list[str], distances: list[float]) -> None:
+        self.ids, self.distances = ids, distances
+
+    def query(self, n_results: int, **_: object) -> dict:
+        ids = self.ids[:n_results]
+        metas = [{"claim_id": i, "total_claim_amount": 1000, "fraud_reported": False} for i in ids]
+        return {
+            "documents": [["a situation"] * len(ids)],
+            "metadatas": [metas],
+            "distances": [self.distances[:n_results]],
+        }
+
+
+def ordered(ids: list[str], distances: list[float]) -> Any:
+    return OrderedCollection(ids, distances)
+
+
+def test_ties_are_broken_by_claim_id_whatever_order_chroma_returns(make_row, fake_embedder):
+    facts = data.claim_facts(make_row())
+    distances = [0.1, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.5]
+    one = ["C0001", "C0002", "C0009", "C0005", "C0007", "C0003", "C0004", "C0008"]
+    other = [*one[:2], *reversed(one[2:7]), one[7]]
+    picks = [
+        [
+            s.claim_id
+            for s in similar.find_similar(
+                facts,
+                "C0123",
+                collection=ordered(order, distances),
+                embedder=fake_embedder,
+            )
+        ]
+        for order in (one, other)
+    ]
+    assert picks[0] == picks[1] == ["C0001", "C0002", "C0003", "C0004", "C0005"]
+
+
+def test_a_tie_past_the_fetched_candidates_raises(make_row, fake_embedder) -> None:
+    ids = [f"C{i:04d}" for i in range(similar.CANDIDATES + 5)]
+    collection = ordered(ids, [0.3] * len(ids))
+    with pytest.raises(RuntimeError, match="tie"):
+        similar.find_similar(
+            data.claim_facts(make_row()), "C0123", collection=collection, embedder=fake_embedder
+        )
