@@ -21,6 +21,10 @@ from claimguard.schemas import (
 )
 
 
+class ClaimNotFound(LookupError):
+    pass
+
+
 class ReviewNotFound(LookupError):
     pass
 
@@ -47,7 +51,10 @@ def default_checkpointer() -> SqliteSaver:
 
 
 def load_claim(claim_id: str) -> tuple[ClaimFacts, str]:
-    row, _split = data.find_claim(claim_id)
+    try:
+        row, _split = data.find_claim(claim_id)
+    except KeyError as error:
+        raise ClaimNotFound(f"no claim has id {claim_id!r}") from error
     return data.claim_facts(row), str(row["policy_state"])
 
 
@@ -127,21 +134,38 @@ def list_pending_reviews(
 ) -> list[PendingReview]:
     checkpointer = checkpointer or default_checkpointer()
     graph = build_graph(checkpointer, deps)
-    reviews = []
-    for thread_id, snapshot in _pending(graph, checkpointer, claim_id):
-        result = snapshot.values["result"]
-        reviews.append(
-            PendingReview(
-                thread_id=thread_id,
-                claim_id=result["claim_id"],
-                paused_at=snapshot.created_at or "",
-                decided_by=result["decided_by"],
-                fraud_score=result["fraud_score"],
-                model_score=result["model_score"],
-                review_payload=snapshot.interrupts[0].value,
-            )
-        )
-    return reviews
+    return [_pending_review(t, s) for t, s in _pending(graph, checkpointer, claim_id)]
+
+
+def _pending_review(thread_id: str, snapshot: StateSnapshot) -> PendingReview:
+    result = snapshot.values["result"]
+    return PendingReview(
+        thread_id=thread_id,
+        claim_id=result["claim_id"],
+        paused_at=snapshot.created_at or "",
+        decided_by=result["decided_by"],
+        fraud_score=result["fraud_score"],
+        model_score=result["model_score"],
+        review_payload=snapshot.interrupts[0].value,
+    )
+
+
+def _paused_snapshot(graph: CompiledStateGraph, thread_id: str) -> StateSnapshot:
+    snapshot = graph.get_state(_thread(thread_id))
+    if not snapshot.values:
+        raise ReviewNotFound(f"no triage run has thread id {thread_id!r}")
+    if not snapshot.interrupts:
+        raise ReviewConflict(f"thread {thread_id!r} has no pending review")
+    return snapshot
+
+
+def get_review(
+    thread_id: str,
+    checkpointer: BaseCheckpointSaver | None = None,
+    deps: Deps | None = None,
+) -> PendingReview:
+    graph = build_graph(checkpointer or default_checkpointer(), deps)
+    return _pending_review(thread_id, _paused_snapshot(graph, thread_id))
 
 
 def resume_review(
@@ -152,10 +176,6 @@ def resume_review(
 ) -> TriageRun:
     checkpointer = checkpointer or default_checkpointer()
     graph = build_graph(checkpointer, deps)
-    snapshot = graph.get_state(_thread(thread_id))
-    if not snapshot.values:
-        raise ReviewNotFound(f"no triage run has thread id {thread_id!r}")
-    if not snapshot.interrupts:
-        raise ReviewConflict(f"thread {thread_id!r} has no pending review")
+    _paused_snapshot(graph, thread_id)
     graph.invoke(Command(resume=decision.model_dump()), _thread(thread_id))
     return _run_from_state(thread_id, graph.get_state(_thread(thread_id)))

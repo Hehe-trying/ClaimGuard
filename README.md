@@ -127,6 +127,28 @@ The `rules` and `model` numbers reproduce exactly (seed 42 everywhere). The agen
 
 pip users: `uv export --format requirements.txt --no-hashes > requirements.txt`, then `pip install -r requirements.txt` in a Python 3.13 virtual environment.
 
+## API
+
+`uv run uvicorn api.main:app --reload` serves a thin FastAPI layer over the same service functions as the CLI. Interactive docs are at http://127.0.0.1:8000/docs.
+
+| Endpoint | Answers |
+|---|---|
+| `POST /claims/{claim_id}/triage?mode=agent` | 200 with the result, or 202 with a `thread_id` when the claim pauses for review. Triaging a claim with a pending review returns that review. |
+| `GET /reviews` | The pending reviews, oldest first. |
+| `GET /reviews/{thread_id}` | One pending review, with the payload the adjuster reads: the evidence first, the assessment last. |
+| `POST /reviews/{thread_id}` | Takes `{"decision": "APPROVE" \| "ESCALATE_SIU", "note": "..."}` and returns the resolution. |
+| `GET /health` | The prompt version and thresholds version in use. |
+
+An unknown claim or thread answers 404. A decision on a review that isn't pending (it never paused, or it was already resolved) answers 409, because LangGraph would otherwise drop it silently. A decision without a note answers 422.
+
+```sh
+curl -X POST localhost:8000/claims/C0828/triage                    # 202: paused for review
+curl -X POST localhost:8000/reviews/<thread_id> -H 'content-type: application/json' \
+     -d '{"decision": "APPROVE", "note": "Repair estimate matches the damage."}'
+```
+
+The API has no authentication; see the limitations. Run it with one worker: the SQLite checkpointer is shared across threads behind a lock, not across processes.
+
 ## Limitations and next steps
 
 - **The dataset is synthetic, and its one real signal is severity.** No model or prompt can show much on it beyond Major Damage, and 200 test claims give wide intervals.
@@ -134,6 +156,7 @@ pip users: `uv export --format requirements.txt --no-hashes > requirements.txt`,
 - **Fairness can only be smoke-tested:** there's no race or ethnicity column, so only sex and age can be sliced, on 200 claims.
 - **A hosted LLM means claim text leaves the machine.** On Gemini's free tier, Google may use prompts to improve its products. The Ollama backup keeps everything local.
 - **The checkpointer is single-node SQLite;** production would use Postgres.
+- **The API has no authentication.** Anyone who can reach it can submit a review decision.
 - **The LLM mostly restates the classifier's score.** That's acceptable under ADR 0003, but its value here is explanation, not discrimination.
 - **Next steps:** a cross-encoder reranker (+0.036 dev MRR when measured during research), and a learning loop that feeds SIU outcomes back in as past claims.
 - `langchain-core` is installed only because LangGraph depends on it. The code imports nothing from it and calls the LLM through the `openai` SDK directly.
