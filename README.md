@@ -211,3 +211,20 @@ The project is installed into its own virtual environment by `uv sync`, so the s
 - **The LLM mostly restates the classifier's score.** That's acceptable under ADR 0003, but its value here is explanation, not discrimination.
 - **Next steps:** a cross-encoder reranker (+0.036 dev MRR when measured during research), and a learning loop that feeds SIU outcomes back in as past claims.
 - `langchain-core` is installed only because LangGraph depends on it. The code imports nothing from it and calls the LLM through the `openai` SDK directly.
+
+## To do: the next project, ClaimGuard Intake
+
+Claude, an AI assistant, chose this project. It listed the AI-engineering topics ClaimGuard doesn't cover, then picked one project that covers them. I, a human, have started building it.
+
+ClaimGuard triages a claim that already exists. Intake is the step before it: a policyholder reports an accident in a chat, uploads damage photos, a repair estimate and a police report, and asks what their policy covers. The agent builds the claim record and sends it to ClaimGuard's MCP server for triage. An adjuster still makes the decision.
+
+- [ ] **Platform:** async FastAPI, Postgres with pgvector, Redis and a job queue, Docker Compose, logins for policyholders and adjusters, and an audit log.
+- [ ] **Document AI:** generated repair estimates and police reports, OCR and layout parsing, field extraction scored field by field, and redaction of personal data.
+- [ ] **Damage photos:** fine-tune a small vision model in PyTorch (transfer learning, augmentation, Grad-CAM, runs tracked in MLflow), then compare it with a vision-language model on the same photos.
+- [ ] **Fraud model v2:** LightGBM against logistic regression on a larger claims dataset, with Optuna tuning, SHAP explanations, a threshold set by cost, a model registry and drift monitoring, plus a repair-cost regression.
+- [ ] **Coverage questions:** hybrid search, reranking and query rewriting over the policies, scored with RAGAS and an LLM judge checked against my own labels.
+- [ ] **The agent:** a tool-calling chat agent that streams its replies, keeps conversation memory, hands off to specialist agents, and calls ClaimGuard's MCP server as a client.
+- [ ] **Security:** red-team tests for prompt injection hidden in uploads, jailbreaks and tool misuse, mapped to the OWASP Top 10 for LLM applications.
+- [ ] **LLMOps:** semantic caching, routing from a small model to a large one, fallback across providers, versioned prompts, an observability dashboard, user feedback into the eval set, and an eval gate in CI.
+- [ ] **Fine-tuning:** distil the extraction step into a small open model with LoRA, quantize it to 4-bit, serve it locally, and compare quality, latency and cost with the API model.
+- [ ] **Deployment:** a cloud deploy, a load test and a model card.
