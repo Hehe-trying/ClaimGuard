@@ -93,3 +93,50 @@ def _fake_embed(texts: list[str]) -> list[list[float]]:
 @pytest.fixture
 def fake_embedder() -> Callable[[list[str]], list[list[float]]]:
     return _fake_embed
+
+
+_PASSAGES = [
+    {
+        "id": "test-in-doc:p004:k01",
+        "doc": "test-in-doc",
+        "state": "IN",
+        "page": 4,
+        "heading": "Duties After A Loss",
+        "text": "[Duties After A Loss] You must tell us promptly how, when and where it happened.",
+        "score": 0.61,
+    },
+    {
+        "id": "test-iso-doc:p009:k02",
+        "doc": "test-iso-doc",
+        "state": "ISO",
+        "page": 9,
+        "heading": "Limit Of Liability",
+        "text": "[Limit Of Liability] We pay no more than the actual cash value of the car.",
+        "score": 0.55,
+    },
+]
+_SIMILAR = [
+    {
+        "claim_id": f"C09{i:02d}",
+        "situation": "Single Vehicle Collision; Front Collision; Major Damage; authorities "
+        "contacted: police; police report no; large claim",
+        "total_claim_amount": 50000 + 1000 * i,
+        "fraud_reported": i % 2 == 0,
+        "score": 0.99 - i / 100,
+    }
+    for i in range(5)
+]
+
+
+@pytest.fixture
+def passages() -> list[Any]:
+    from claimguard.schemas import PolicyPassage
+
+    return [PolicyPassage.model_validate(p) for p in _PASSAGES]
+
+
+@pytest.fixture
+def similar_claims() -> list[Any]:
+    from claimguard.schemas import SimilarClaim
+
+    return [SimilarClaim.model_validate(s) for s in _SIMILAR]
