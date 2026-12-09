@@ -46,11 +46,27 @@ _Avoid_: invalid claim, hard verdict, validation error
 A claim paused in REVIEW, waiting for an adjuster's review decision.
 _Avoid_: queue item, interrupt, open thread
 
+**New claim**:
+A claim filed through the intake form, not taken from the dataset.
+_Avoid_: submission, ticket
+
+**Claim status**:
+What the policyholder sees: Received, Approved or In review. An SIU referral shows as In review.
+_Avoid_: verdict
+
+**Decided**:
+A claim with a resolution.
+_Avoid_: settled (in insurance, settled means paid), closed
+
 **Referral packet**:
 What an ESCALATE_SIU hands to the SIU: the red flags, the reasons, the cited policy passages and the similar claims.
 _Avoid_: case file, report
 
 ### People
+
+**Policyholder**:
+The insured person who files a claim and follows its claim status.
+_Avoid_: user, customer, claimant
 
 **Adjuster**:
 The insurer's claims handler who performs a REVIEW.

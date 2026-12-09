@@ -131,6 +131,7 @@ uv run python -m claimguard.similar --build    # the similar-claims index, train
 uv run python run.py --claim C0828                 # triage one claim (agent mode)
 uv run python run.py --claim C0828 --mode rules    # the rules-only or model-only baseline
 uv run python run.py --list-pending                # claims waiting for an adjuster
+uv run python run.py --backfill-records            # copy earlier checkpointed runs into the record store
 uv run python run.py --resume <thread_id> --decision approve --note "Damage matches the estimate."
 
 uv run python -m evals.run_eval                    # the eval: writes evals/results.md
@@ -153,7 +154,14 @@ pip users: `uv export --format requirements.txt --no-hashes > requirements.txt`,
 | `GET /reviews` | The pending reviews, oldest first. |
 | `GET /reviews/{thread_id}` | One pending review, with the payload the adjuster reads: the evidence first, the assessment last. |
 | `POST /reviews/{thread_id}` | Takes `{"decision": "APPROVE" \| "ESCALATE_SIU", "note": "..."}` and returns the resolution. |
+| `GET /claims/form-options` | The allowed values and ranges for the claim form. |
+| `POST /claims` | Files a new claim and triages it. Answers 201 with the policyholder's view (id, time, status), or 422 for a bad value. |
+| `GET /claims/{claim_id}/status` | The policyholder's view of a claim. |
+| `GET /claims` | One row per claim, newest first, with counts by status. Filters: `status`, `resolution`, `decided_by`, `severity`, `state`, `source`, `q`, `received_from`, `received_to`. A blank value means no filter. |
+| `GET /claims/{claim_id}` | The adjuster's record of a claim: the facts, every run and the latest run's evidence and assessment. |
 | `GET /health` | The prompt version and thresholds version in use. |
+
+Every triage run is also written to a record store, `.records/claimguard.sqlite`, which feeds the claim list. New claims are kept there too.
 
 An unknown claim or thread answers 404. A decision on a review that isn't pending (it never paused, or it was already resolved) answers 409, because LangGraph would otherwise drop it silently. A decision without a note answers 422.
 
@@ -202,14 +210,25 @@ The project is installed into its own virtual environment by `uv sync`, so the s
 
 ## Dashboard
 
-`dashboard/` is a Next.js app for the adjuster. Its first page is the REVIEW queue. Each claim's page shows the evidence in the order the LLM saw it, then the agent's assessment, then Approve and Escalate to SIU buttons that need a note. There is no deny button. It reads from the API, so start that first:
+`dashboard/` is a Next.js app with two sides and no login. It reads from the API, so start that first:
 
 ```sh
 uv run uvicorn api.main:app                    # the API, on port 8000
 cd dashboard && npm ci && npm run dev          # the dashboard, on http://localhost:3000
 ```
 
-Pages render on the server and read the queue on every request. The buttons post to a Next.js route handler that forwards to `POST /reviews/{thread_id}`, so the browser only talks to the dashboard and the API needs no CORS setup. Set `CLAIMGUARD_API_URL` if the API isn't at `http://127.0.0.1:8000`.
+`/` lets you pick a side.
+
+**Policyholder**
+- `/claim/new` is the claim form. Its dropdowns come from the API, the model list follows the make, and the total updates as you type. A filed claim is triaged straight away.
+- `/claim/<id>` shows the claim's status: Received, Approved or In review. An SIU referral shows as In review, and no scores or reasons are shown. A box on `/claim` looks up another claim by id.
+
+**Adjuster**
+- `/adjuster` lists every claim, one row per claim, with counts by status. The filters (status, resolution, decided by, severity, state, source, claim id and a date range) are URL parameters set by a plain GET form, so a filtered view is a shareable link. A box triages a dataset claim by id.
+- `/adjuster/claims/<id>` is the record of one claim: the facts, every run, the evidence and assessment, and the adjuster's note.
+- `/adjuster/reviews` is the REVIEW queue. `/adjuster/reviews/<thread_id>` shows the evidence in the order the LLM saw it, then the agent's assessment, then Approve and Escalate to SIU buttons that need a note. There is no deny button.
+
+Pages render on the server and read the API on every request. The forms post to Next.js route handlers that forward to the API, so the browser only talks to the dashboard and the API needs no CORS setup. Set `CLAIMGUARD_API_URL` if the API isn't at `http://127.0.0.1:8000`.
 
 ## Limitations and next steps
 
@@ -218,7 +237,9 @@ Pages render on the server and read the queue on every request. The buttons post
 - **Fairness can only be smoke-tested:** there's no race or ethnicity column, so only sex and age can be sliced, on 200 claims.
 - **A hosted LLM means claim text leaves the machine.** On Gemini's free tier, Google may use prompts to improve its products. The Ollama backup keeps everything local.
 - **The checkpointer is single-node SQLite;** production would use Postgres.
-- **The API and the dashboard have no authentication.** Anyone who can reach either one can submit a review decision.
+- **The API and the dashboard have no authentication, on either side.** Anyone who can reach either one can file a claim, read every claim and submit a review decision.
+- **A claim can't be edited or deleted** once it is filed.
+- **New claims stay out of the eval and the similar-claims index.** They never enter the train or test split, so the numbers above don't move.
 - **The LLM mostly restates the classifier's score.** That's acceptable under ADR 0003, but its value here is explanation, not discrimination.
 - **Next steps:** a cross-encoder reranker (+0.036 dev MRR when measured during research), and a learning loop that feeds SIU outcomes back in as past claims.
 - `langchain-core` is installed only because LangGraph depends on it. The code imports nothing from it and calls the LLM through the `openai` SDK directly.

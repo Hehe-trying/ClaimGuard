@@ -2,7 +2,7 @@
 
 The 14 milestones run in order, with no fixed times. Each one ends on its **Done when** line. Then run the check, show the output, commit, and fast-forward `main` to the milestone branch.
 
-**Cut rule:** at the freeze (Thu 10 Dec 2026, 12:00 IST), cut from the end of the list: the dashboard first, then the walkthrough, the MCP server and the API. Milestones 1–10 are the project. A small project that works and reports honest numbers beats a big broken one. After the freeze, only README fixes.
+**Cut rule:** at the freeze (Thu 10 Dec 2026, 12:00 IST), cut from the end of the list: claim intake and history first, then the dashboard, the walkthrough, the MCP server and the API. Milestones 1–10 are the project. A small project that works and reports honest numbers beats a big broken one. After the freeze, only README fixes.
 
 ## 1. Setup
 
@@ -274,6 +274,116 @@ Tests use FastAPI's `TestClient` and a fake LLM.
 
 - `dashboard/` is a REVIEW queue: each claim's evidence and the assessment, plus approve and escalate buttons, with a required note, that call `POST /reviews/{thread_id}`.
 
+## 15. Claim intake and claim history
+
+A claims team using ClaimGuard has to keep a record of every claim it triaged and how each was decided. New claims also have to come in from outside the CSV.
+
+The dashboard gets two sides, with no login:
+- the **policyholder** files a claim and follows its status;
+- the **adjuster** sees every claim, filters them, and decides reviews.
+
+The agent is untouched: the rules, the classifier, retrieval, the prompt, the LLM, the guardrails, `PROMPT_VERSION` and the eval all stay exactly as they are.
+
+**Not in this milestone:**
+- authentication;
+- editing or deleting a claim;
+- payments;
+- retraining on decided claims (a README to-do);
+- any field beyond the claim facts and the policy state.
+
+**Storage**
+- `claimguard/records.py`: a SQLite file at `.records/claimguard.sqlite`, gitignored because it holds claim text. It uses the standard library's `sqlite3`, so there's no new dependency.
+  - A `meta` table records the schema version. A different version raises an error.
+  - Each operation opens its own connection, so FastAPI's worker threads never share one.
+- **`claims` table:** one row per new claim.
+  - `claim_id`: `N0001`, `N0002` and so on, so a new id never clashes with the dataset's `C0000`–`C0999`. It's assigned inside a write transaction.
+  - `policy_state`, the claim facts as JSON, and `submitted_at` (UTC, ISO 8601).
+- **`runs` table:** one row per triage run, keyed by `thread_id`.
+  - `claim_id`, `source` (`dataset` or `new`), `mode`, `incident_severity` and `policy_state`;
+  - `triage_outcome`, `decided_by`, `fraud_score` and `model_score`;
+  - `status` (`pending` or `decided`), `resolution`;
+  - the review decision's `decision`, `note` and time;
+  - `created_at` and `updated_at`.
+- **Who writes the record:**
+  - A paused run still waits in the LangGraph checkpoint file. `runs` is the record a person queries, and it never drives the graph.
+  - `service.triage` writes a run's row after the graph returns, and `service.resume_review` updates it.
+  - Both write only when they're given a record store. The CLI, API and MCP server use the default store. The evals pass none and the tests pass a temporary one, so eval runs never enter the history.
+- `uv run python run.py --backfill-records` copies the runs already in the checkpoint file into `runs`. It's safe to run twice.
+
+**New claims**
+- `NewClaim` in `schemas.py` holds the 22 claim facts minus `total_claim_amount`, plus `policy_state`. Code computes the total as injury + property + vehicle.
+- **Allowed values:** each categorical field accepts only values found in the train split.
+  - The fields: incident type, collision type, severity, authorities contacted, policy state, CSL, deductible, make, and a model that belongs to that make.
+  - `intake.form_options()` reads them from the train split at runtime, so no value derived from the CSV is committed.
+- **Fixed ranges:** witnesses 0–3, bodily injuries 0–2, vehicles 1–4, hour 0–23, and `auto_year` within the train split's range.
+- **Amounts:** whole dollars. Injury and property amounts are 0 or more, the vehicle amount is above 0, and the premium is above 0.
+- **Dates:** the incident is not in the future and not before `policy_bind_date`.
+- **Required fields:** everything, with these exceptions, which follow the CSV:
+  - `collision_type` is required for the two collision types and must be empty for a theft or a parked car;
+  - police report and property damage may be unknown (`None`).
+- **`service.submit_claim(new_claim)`:**
+  - It checks every value against the allowed values (an unknown value is a 422) and saves the claim.
+  - It then triages the claim in agent mode straight away, as a "claim opened" event would.
+  - If that triage raises, the error is logged with its traceback and the claim stays `Received`. The request still answers 201, and an adjuster can retry the triage.
+  - `load_claim` finds `N` ids in the `claims` table.
+- **No effect on the scored data:** new claims never enter the train or test split, the similar-claims index or the eval.
+
+**What each side sees**
+- **The policyholder:** the claim id, when it was received, and one status:
+  - `Received` while no run exists;
+  - `Approved` when the resolution is APPROVE;
+  - `In review` otherwise.
+
+  A REVIEW, a pending review and an ESCALATE_SIU all show as `In review`, so an SIU referral is never shown to the claimant. No scores, reasons or evidence are shown.
+- **The adjuster:** everything.
+
+**API**
+- `GET /claims/form-options`: the allowed values and ranges.
+- `POST /claims`: files a new claim. It answers 201 with the policyholder's view, or 422 for a bad value.
+- `GET /claims/{claim_id}/status`: the policyholder's view, or 404 for an unknown claim.
+- **`GET /claims`:** one row per claim (its latest run), newest first. It can be filtered by:
+  - `status` (`received`, `pending` or `decided`);
+  - `resolution`;
+  - `decided_by`: the result's `decided_by`, or `adjuster` when a review decision exists;
+  - `severity`, `state` and `source`;
+  - a claim-id search and a date range.
+- **`GET /claims/{claim_id}`:** the adjuster's record of a claim:
+  - the facts;
+  - every run, with its result;
+  - the latest run's evidence and assessment, in the review payload's shape, rebuilt from the run's final state;
+  - the review decision and the referral packet.
+- The existing endpoints don't change.
+
+**Dashboard**
+- `/` lets you pick a side.
+- **Policyholder:**
+  - `/claim/new` is the form. Its dropdowns come from `GET /claims/form-options`, the model list is filtered by make, collision type is disabled for a theft or a parked car, and the total updates as amounts are typed. It posts through a route handler to `POST /claims`.
+  - `/claim/[id]` is the status page, with a box to look up another claim by id.
+- **Adjuster:**
+  - `/adjuster` lists every claim. The filters are URL query parameters set by a plain GET form, so a filtered view is a shareable link. The page shows counts by status at the top, and has a box to triage a dataset claim by id.
+  - `/adjuster/claims/[id]` is the record page, reusing the evidence and assessment components.
+  - `/adjuster/reviews` and `/adjuster/reviews/[threadId]` are the existing queue and review page, moved.
+- Labels use the glossary terms. "Decided" replaces "settled", because in insurance "settled" means paid.
+
+**Tests**
+- **The record store:** create, write and update rows, apply every filter, and raise on a schema-version mismatch.
+- **The service:**
+  - a new claim gets `N0001` and is triaged with the fake LLM;
+  - `load_claim` finds it;
+  - the policyholder's view hides ESCALATE_SIU;
+  - triage without a record store writes nothing;
+  - resuming a review updates its row;
+  - the backfill copies a checkpointed run once, even when run twice.
+- **The API:** each new endpoint, a 422 for an unknown category or a broken date rule, and a 404 for an unknown claim.
+- **The dashboard:** the type check and the build.
+
+**Done when:**
+- a claim filed in the form is triaged and appears on both sides;
+- every filter narrows the adjuster's list;
+- a decided review shows on the record page with the adjuster's note;
+- the check and the dashboard build pass;
+- `PROMPT_VERSION` and the eval code are unchanged.
+
 ## Numbers the resume needs (fill these in from evals/results.md)
 
 - Policy passages indexed: 581
@@ -282,4 +392,4 @@ Tests use FastAPI's `TestClient` and a fake LLM.
 - F1 (REVIEW or ESCALATE_SIU as fraud), agent vs rules-only vs model-only: 0.57 / 0.53 / 0.58, with overlapping 95% intervals
 - Citation validity 100% (113 of 113); retry rate 0%; fallback rate 0%
 - Mean latency per claim: 1.5 s (p95 2.4 s); list-price cost per claim: $0.00082
-- pytest tests: 128
+- pytest tests: 190
