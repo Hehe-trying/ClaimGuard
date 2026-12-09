@@ -3,27 +3,32 @@ from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
 
 from api import main
-from claimguard import data, service, trace
+from claimguard import data, intake, service, trace
 from claimguard.graph import Deps
 from claimguard.records import RecordStore
-from tests.fakes import FakeLLM, reply
+from tests.fakes import FakeLLM, new_claim, reply
 
 NOTE = "Repair estimate and police report on file."
 
 
 @pytest.fixture
-def client(make_row, passages, similar_claims, tmp_path, monkeypatch):
+def client(make_row, passages, similar_claims, form_options, tmp_path, monkeypatch):
     rows = {
         "C0123": make_row(),
         "C0456": make_row(claim_id="C0456", incident_severity="Minor Damage"),
     }
 
+    real_load_claim = service.load_claim
+
     def load_claim(claim_id, records=None):
+        if claim_id.startswith("N"):
+            return real_load_claim(claim_id, records)
         if claim_id not in rows:
             raise service.ClaimNotFound(f"no claim has id {claim_id!r}")
         return data.claim_facts(rows[claim_id]), "IN"
 
     monkeypatch.setattr(service, "load_claim", load_claim)
+    monkeypatch.setattr(intake, "form_options", lambda *args, **kwargs: form_options)
     monkeypatch.setattr(trace, "TRACE_FILE", tmp_path / "traces.jsonl")
 
     def complete(messages, schema):
@@ -89,3 +94,49 @@ def test_errors_map_to_status_codes(client) -> None:
     second = client.post(f"/reviews/{thread_id}", json=decision)
     assert second.status_code == 409 and "no pending review" in second.json()["detail"]
     assert client.get(f"/reviews/{thread_id}").status_code == 409
+
+
+def test_form_options_are_not_a_claim_id(client) -> None:
+    response = client.get("/claims/form-options")
+    assert response.status_code == 200 and "OH" in response.json()["policy_state"]
+
+
+def test_file_a_claim_over_http(client) -> None:
+    filed = client.post("/claims", json=new_claim(incident_severity="Minor Damage"))
+    assert filed.status_code == 201
+    assert filed.json()["claim_id"] == "N0001" and filed.json()["status"] == "Approved"
+    assert client.get("/claims/N0001/status").json() == filed.json()
+    assert client.get("/claims").json()["claims"][0]["source"] == "new"
+    facts = client.get("/claims/N0001").json()["facts"]
+    assert facts["total_claim_amount"] == (
+        facts["injury_claim"] + facts["property_claim"] + facts["vehicle_claim"]
+    )
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        new_claim(policy_state="TX"),
+        new_claim(incident_date="2999-01-01"),
+        {k: v for k, v in new_claim().items() if k != "auto_make"},
+    ],
+)
+def test_a_bad_claim_is_422(client, payload) -> None:
+    assert client.post("/claims", json=payload).status_code == 422
+
+
+def test_filters_over_http(client) -> None:
+    client.post("/claims/C0123/triage")
+    client.post("/claims/C0456/triage")
+    pending = client.get("/claims", params={"status": "pending"}).json()
+    assert [c["claim_id"] for c in pending["claims"]] == ["C0123"]
+    assert pending["counts"]["decided"] == 1
+    blank = client.get("/claims?status=&severity=&q=")
+    assert blank.status_code == 200 and len(blank.json()["claims"]) == 2
+
+
+def test_record_and_status_404s(client) -> None:
+    client.post("/claims/C0123/triage")
+    assert len(client.get("/claims/C0123").json()["runs"]) == 1
+    assert client.get("/claims/C9999").status_code == 404
+    assert client.get("/claims/N0042/status").status_code == 404

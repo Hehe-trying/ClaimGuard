@@ -2,14 +2,25 @@ import logging
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.responses import JSONResponse
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from claimguard import config, prompt, service, trace
+from claimguard import config, intake, prompt, service, trace
 from claimguard.graph import Deps
 from claimguard.records import RecordStore
-from claimguard.schemas import Mode, PendingReview, ReviewDecision, TriageRun
+from claimguard.schemas import (
+    ClaimFilters,
+    ClaimList,
+    ClaimRecord,
+    ClaimStatusView,
+    FormOptions,
+    Mode,
+    NewClaim,
+    PendingReview,
+    ReviewDecision,
+    TriageRun,
+)
 
 logging.getLogger("claimguard").setLevel(logging.INFO)
 trace.setup_tracing()
@@ -46,6 +57,11 @@ def conflict(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(error)})
 
 
+@app.exception_handler(intake.InvalidClaim)
+def invalid_claim(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {
@@ -53,6 +69,31 @@ def health() -> dict[str, str]:
         "prompt_version": prompt.PROMPT_VERSION,
         "thresholds_version": config.THRESHOLDS_VERSION,
     }
+
+
+@app.get("/claims/form-options")
+def get_form_options() -> FormOptions:
+    return intake.form_options()
+
+
+@app.post("/claims", status_code=201)
+def file_claim(claim: NewClaim, b: BackendDep) -> ClaimStatusView:
+    return service.submit_claim(claim, b.records, b.checkpointer, b.deps)
+
+
+@app.get("/claims")
+def list_claims(filters: Annotated[ClaimFilters, Query()], b: BackendDep) -> ClaimList:
+    return service.list_claims(filters, b.records)
+
+
+@app.get("/claims/{claim_id}/status")
+def get_claim_status(claim_id: str, b: BackendDep) -> ClaimStatusView:
+    return service.claim_status(claim_id, b.records)
+
+
+@app.get("/claims/{claim_id}")
+def get_claim_record(claim_id: str, b: BackendDep) -> ClaimRecord:
+    return service.claim_record(claim_id, b.records, b.checkpointer, b.deps)
 
 
 @app.post("/claims/{claim_id}/triage", responses={202: {"description": "Paused for review"}})
