@@ -212,6 +212,16 @@ The project is installed into its own virtual environment by `uv sync`, so the s
 - **Next steps:** a cross-encoder reranker (+0.036 dev MRR when measured during research), and a learning loop that feeds SIU outcomes back in as past claims.
 - `langchain-core` is installed only because LangGraph depends on it. The code imports nothing from it and calls the LLM through the `openai` SDK directly.
 
+## To do: a learning loop from SIU outcomes
+
+Not built yet, on purpose. A decided claim records what was decided, not whether it was fraud, so retraining on ClaimGuard's own decisions would teach the classifier to copy itself, and the adjusters who saw its score.
+
+- [ ] **Record the real label.** When the SIU finishes investigating an escalated claim, store its finding: fraud confirmed or not. That is the only true fraud label the system ever gets.
+- [ ] **Leave approved claims unlabelled.** Nobody investigates them, so counting them as honest would teach the model that "approved" means "not fraud" (the selective-labels problem).
+- [ ] **Retrain by hand on a fixed schedule.** Fit a candidate on the train split plus the labelled claims, score it and the current model on the same frozen test claims, and switch only if the candidate isn't worse.
+- [ ] **Version every model.** Record the model version in each triage result, and keep the previous model for rollback.
+- [ ] **Monitor between retrains:** how often adjusters overrule the agent, the outcome mix, and whether model scores drift.
+
 ## To do: the next project, ClaimGuard Intake
 
 Claude, an AI assistant, chose this project. It listed the AI-engineering topics ClaimGuard doesn't cover, then picked one project that covers them. I, a human, have started building it.
