@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ClaimGuard",
-  description: "Claims the ClaimGuard agent paused for an adjuster's review decision.",
+  description: "File and track auto-insurance claims, and review the claims the ClaimGuard agent triaged.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

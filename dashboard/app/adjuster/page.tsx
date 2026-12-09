@@ -86,7 +86,7 @@ export default async function AllClaims({
         {list.counts.decided ?? 0}
       </p>
       <TriageForm />
-      <form method="get" className="filters">
+      <form key={query.toString()} method="get" className="filters">
         <Select name="status" label="Status" options={CLAIM_STATUSES} value={values.status} />
         <Select
           name="resolution"

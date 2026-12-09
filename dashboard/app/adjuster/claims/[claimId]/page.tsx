@@ -2,10 +2,33 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiError, getJson } from "@/lib/api";
 import type { ClaimRecord } from "@/lib/types";
-import { ErrorCard, OutcomeBadge, StatusBadge, decider, formatTime } from "../../../ui";
+import {
+  ErrorCard,
+  OutcomeBadge,
+  StatusBadge,
+  decider,
+  formatMoney,
+  formatTime,
+} from "../../../ui";
 import { Assessment, Evidence } from "../../reviews/[threadId]/evidence";
 
 export const dynamic = "force-dynamic";
+
+const MONEY_FIELDS = [
+  "total_claim_amount",
+  "injury_claim",
+  "property_claim",
+  "vehicle_claim",
+  "policy_deductable",
+  "policy_annual_premium",
+];
+
+function factValue(key: string, value: string | number | boolean | null): string {
+  if (value === null) return "n/a";
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "number" && MONEY_FIELDS.includes(key)) return formatMoney(value);
+  return String(value);
+}
 
 export default async function ClaimPage({ params }: { params: Promise<{ claimId: string }> }) {
   const { claimId } = await params;
@@ -19,7 +42,6 @@ export default async function ClaimPage({ params }: { params: Promise<{ claimId:
   }
   const latest = claim.latest;
   const latestRun = claim.runs[0];
-  const decision = latest?.review_decision;
 
   return (
     <>
@@ -33,17 +55,29 @@ export default async function ClaimPage({ params }: { params: Promise<{ claimId:
       </p>
 
       <section className="card">
+        <h2>Claim facts</h2>
+        <dl className="facts">
+          {Object.entries(claim.facts).map(([key, value]) => (
+            <div key={key}>
+              <dt>{key.replaceAll("_", " ")}</dt>
+              <dd>{factValue(key, value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="card">
         <h2>Latest run</h2>
-        {latest && latestRun ? (
+        {latestRun ? (
           <>
             <p>
               <StatusBadge status={latestRun.status} />{" "}
-              <OutcomeBadge outcome={latest.result.triage_outcome} /> · resolution{" "}
-              {latest.resolution ?? "n/a"} · decided by {decider(latestRun)}
+              <OutcomeBadge outcome={latestRun.triage_outcome} /> · resolution{" "}
+              {latestRun.resolution ?? "n/a"} · decided by {decider(latestRun)}
             </p>
-            {latest.pending_review && (
+            {latestRun.status === "pending" && (
               <p>
-                <Link href={`/adjuster/reviews/${latest.thread_id}`}>Decide this review</Link>
+                <Link href={`/adjuster/reviews/${latestRun.thread_id}`}>Decide this review</Link>
               </p>
             )}
           </>
@@ -52,19 +86,19 @@ export default async function ClaimPage({ params }: { params: Promise<{ claimId:
         )}
       </section>
 
-      {decision && (
+      {latestRun?.review_decision && (
         <section className="card">
           <h2>Review decision</h2>
           <p>
-            <strong>{decision.decision}</strong>
-            {latestRun?.reviewed_at && <> · {formatTime(latestRun.reviewed_at)}</>}
+            <strong>{latestRun.review_decision}</strong>
+            {latestRun.reviewed_at && <> · {formatTime(latestRun.reviewed_at)}</>}
           </p>
-          <p>{decision.note}</p>
+          <p>{latestRun.review_note}</p>
         </section>
       )}
 
-      {latest &&
-        (claim.review_payload ? (
+      {latestRun &&
+        (latest && claim.review_payload ? (
           <>
             <Evidence
               blocks={claim.review_payload.evidence}

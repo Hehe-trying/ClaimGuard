@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 export function TriageForm() {
   const router = useRouter();
@@ -9,7 +9,8 @@ export function TriageForm() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function triage() {
+  async function triage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     const id = claimId.trim().toUpperCase();
     setSending(true);
     setError(null);
@@ -35,17 +36,17 @@ export function TriageForm() {
   return (
     <section className="card">
       <h2>Triage a claim by id</h2>
-      <div className="buttons">
+      <form className="buttons" onSubmit={triage}>
         <input
           aria-label="Claim id"
           value={claimId}
           onChange={(event) => setClaimId(event.target.value)}
           placeholder="C0413 or N0001"
         />
-        <button type="button" disabled={claimId.trim() === "" || sending} onClick={triage}>
+        <button type="submit" disabled={claimId.trim() === "" || sending}>
           {sending ? "Triaging…" : "Triage"}
         </button>
-      </div>
+      </form>
       {error && <p className="error">{error}</p>}
     </section>
   );
