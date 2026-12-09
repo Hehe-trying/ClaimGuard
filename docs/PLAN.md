@@ -1,6 +1,6 @@
 # ClaimGuard build plan
 
-The 14 milestones run in order, with no fixed times. Each one ends on its **Done when** line. Then run the check, show the output, commit, and fast-forward `main` to the milestone branch.
+The 15 milestones run in order, with no fixed times. Each one ends on its **Done when** line. Then run the check, show the output, commit, and fast-forward `main` to the milestone branch.
 
 **Cut rule:** at the freeze (Thu 10 Dec 2026, 12:00 IST), cut from the end of the list: claim intake and history first, then the dashboard, the walkthrough, the MCP server and the API. Milestones 1–10 are the project. A small project that works and reports honest numbers beats a big broken one. After the freeze, only README fixes.
 
@@ -349,7 +349,7 @@ The agent is untouched: the rules, the classifier, retrieval, the prompt, the LL
   - a claim-id search and a date range.
 - **`GET /claims/{claim_id}`:** the adjuster's record of a claim:
   - the facts;
-  - every run, with its result;
+  - every run, as a summary row;
   - the latest run's evidence and assessment, in the review payload's shape, rebuilt from the run's final state;
   - the review decision and the referral packet.
 - The existing endpoints don't change.
@@ -360,7 +360,7 @@ The agent is untouched: the rules, the classifier, retrieval, the prompt, the LL
   - `/claim/new` is the form. Its dropdowns come from `GET /claims/form-options`, the model list is filtered by make, collision type is disabled for a theft or a parked car, and the total updates as amounts are typed. It posts through a route handler to `POST /claims`.
   - `/claim/[id]` is the status page, with a box to look up another claim by id.
 - **Adjuster:**
-  - `/adjuster` lists every claim. The filters are URL query parameters set by a plain GET form, so a filtered view is a shareable link. The page shows counts by status at the top, and has a box to triage a dataset claim by id.
+  - `/adjuster` lists every claim. The filters are URL query parameters set by a plain GET form, so a filtered view is a shareable link. The page shows counts by status at the top, and has a box to triage any claim by id, a dataset claim or a new one.
   - `/adjuster/claims/[id]` is the record page, reusing the evidence and assessment components.
   - `/adjuster/reviews` and `/adjuster/reviews/[threadId]` are the existing queue and review page, moved.
 - Labels use the glossary terms. "Decided" replaces "settled", because in insurance "settled" means paid.
@@ -392,4 +392,4 @@ The agent is untouched: the rules, the classifier, retrieval, the prompt, the LL
 - F1 (REVIEW or ESCALATE_SIU as fraud), agent vs rules-only vs model-only: 0.57 / 0.53 / 0.58, with overlapping 95% intervals
 - Citation validity 100% (113 of 113); retry rate 0%; fallback rate 0%
 - Mean latency per claim: 1.5 s (p95 2.4 s); list-price cost per claim: $0.00082
-- pytest tests: 190
+- pytest tests: 194

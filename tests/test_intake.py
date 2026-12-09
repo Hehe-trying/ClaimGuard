@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from claimguard import intake, service
 from claimguard.records import RecordStore
-from claimguard.schemas import NewClaim
+from claimguard.schemas import ClaimStatusView, NewClaim
 from tests.fakes import FakeLLM, make_deps, new_claim, reply
 
 
@@ -112,10 +112,19 @@ def test_a_failed_triage_still_receives_the_claim(
     deps = make_deps(passages, similar_claims, FakeLLM())
     deps.model_score = no_classifier
     claim = NewClaim.model_validate(new_claim())
-    view = service.submit_claim(claim, store, InMemorySaver(), deps)
+    saver = InMemorySaver()
+    view = service.submit_claim(claim, store, saver, deps)
     assert (view.claim_id, view.status) == ("N0001", "Received")
     assert store.runs_for("N0001") == []
     assert "triage failed for new claim N0001" in caplog.text
+    deps.model_score = lambda facts: 50
+    deps.complete = FakeLLM(reply(85, "ESCALATE_SIU"))
+    service.triage("N0001", "agent", saver, deps, store)
+    assert service.claim_status("N0001", store).status != "Received"
+
+
+def test_the_policyholder_view_shows_no_triage_detail():
+    assert set(ClaimStatusView.model_fields) == {"claim_id", "received_at", "status"}
 
 
 def test_claim_status_of_an_unknown_claim(tmp_path):
