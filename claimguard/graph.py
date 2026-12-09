@@ -115,12 +115,11 @@ def after_review(state: ClaimState) -> Literal["referral", "__end__"]:
     return "__end__"
 
 
-def after_red_flags(
-    state: ClaimState,
-) -> Literal["retrieve_policy", "referral", "queue_review", "__end__"]:
-    if state.get("result") is None:
+def after_red_flags(state: ClaimState) -> Literal["retrieve_policy", "queue_review", "__end__"]:
+    result = state.get("result")
+    if result is None:
         return "retrieve_policy"
-    return route(state)
+    return "queue_review" if result["triage_outcome"] == "REVIEW" else "__end__"
 
 
 def after_assess(state: ClaimState) -> Literal["guardrails", "assess"]:
