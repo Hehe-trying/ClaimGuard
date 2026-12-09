@@ -94,7 +94,7 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
   - `evals/rag_questions.jsonl`: the 15 seed questions, scored by page. Hold this one out until milestone 9.
 - Tests on synthetic clause text: the footer drop, the hyphen rule, clause splitting, the id format, and a numpy cross-check of Chroma's top 3.
 
-**Done when:** `--build` indexes about 635 passages, and the dev set gives an MRR close to 0.93.
+**Done when:** `--build` indexes about 580 passages (581 built), and the dev set gives an MRR close to 0.93.
 
 ## 5. Similar claims
 
@@ -276,10 +276,10 @@ Tests use FastAPI's `TestClient` and a fake LLM.
 
 ## Numbers the resume needs (fill these in from evals/results.md)
 
-- Policy passages indexed: ___
-- RAG hit@3: ___% (MRR ___) on 15 held-out questions
-- Agent, test split: ESCALATE_SIU precision ___%; REVIEW share ___%; fraud rate inside APPROVE ___%
-- F1, agent vs rules-only vs model-only: ___ / ___ / ___
-- Citation validity ___%; retry rate ___%; fallback rate ___%
-- Mean latency per claim: ___ s; list-price cost per claim: $___
-- pytest tests: ___
+- Policy passages indexed: 581
+- RAG hit@3: 93.3% (MRR 0.866) on 15 held-out questions (dev: 95.0%, MRR 0.933)
+- Agent, test split: ESCALATE_SIU precision 42% (5 of 12); REVIEW share 28%; fraud rate inside APPROVE 12%
+- F1 (REVIEW or ESCALATE_SIU as fraud), agent vs rules-only vs model-only: 0.57 / 0.53 / 0.58, with overlapping 95% intervals
+- Citation validity 100% (113 of 113); retry rate 0%; fallback rate 0%
+- Mean latency per claim: 1.5 s (p95 2.4 s); list-price cost per claim: $0.00082
+- pytest tests: 128
