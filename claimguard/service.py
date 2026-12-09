@@ -1,4 +1,5 @@
 import functools
+import logging
 import sqlite3
 import uuid
 from typing import Any
@@ -8,19 +9,24 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
-from claimguard import config, data
+from claimguard import config, data, intake
 from claimguard.graph import Deps, build_graph
 from claimguard.records import RecordStore, source_of
 from claimguard.schemas import (
     ClaimFacts,
+    ClaimStatusView,
     Mode,
+    NewClaim,
     Outcome,
     PendingReview,
+    PolicyholderStatus,
     ReviewDecision,
     RunRecord,
     TriageResult,
     TriageRun,
 )
+
+log = logging.getLogger(__name__)
 
 
 class ClaimNotFound(LookupError):
@@ -243,3 +249,34 @@ def resume_review(
     if records is not None:
         _save_run(records, graph, thread_id)
     return _run_from_state(thread_id, graph.get_state(_thread(thread_id)))
+
+
+def claim_status(claim_id: str, records: RecordStore) -> ClaimStatusView:
+    stored = records.get_claim(claim_id)
+    runs = records.runs_for(claim_id)
+    if stored is None and not runs:
+        raise ClaimNotFound(f"no claim has id {claim_id!r}")
+    received_at = stored.submitted_at if stored is not None else runs[-1].created_at
+    status: PolicyholderStatus
+    if not runs:
+        status = "Received"
+    elif runs[0].resolution == "APPROVE":
+        status = "Approved"
+    else:
+        status = "In review"
+    return ClaimStatusView(claim_id=claim_id, received_at=received_at, status=status)
+
+
+def submit_claim(
+    claim: NewClaim,
+    records: RecordStore,
+    checkpointer: BaseCheckpointSaver | None = None,
+    deps: Deps | None = None,
+) -> ClaimStatusView:
+    intake.check_new_claim(claim, intake.form_options())
+    claim_id = records.add_claim(claim.policy_state, claim.to_facts()).claim_id
+    try:
+        triage(claim_id, "agent", checkpointer, deps, records)
+    except Exception:
+        log.exception("triage failed for new claim %s", claim_id)
+    return claim_status(claim_id, records)

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 IncidentType = Literal[
     "Single Vehicle Collision", "Multi-vehicle Collision", "Vehicle Theft", "Parked Car"
@@ -176,3 +176,71 @@ class StoredClaim(BaseModel):
     policy_state: str
     facts: ClaimFacts
     submitted_at: str
+
+
+class NewClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    incident_type: IncidentType
+    collision_type: str | None
+    incident_severity: Severity
+    authorities_contacted: Authority
+    police_report_available: bool | None
+    witnesses: int = Field(ge=0, le=3)
+    bodily_injuries: int = Field(ge=0, le=2)
+    number_of_vehicles_involved: int = Field(ge=1, le=4)
+    property_damage: bool | None
+    incident_hour_of_the_day: int = Field(ge=0, le=23)
+    incident_date: date
+    injury_claim: int = Field(ge=0)
+    property_claim: int = Field(ge=0)
+    vehicle_claim: int = Field(gt=0)
+    policy_bind_date: date
+    policy_csl: str
+    policy_deductable: int
+    policy_annual_premium: float = Field(gt=0)
+    auto_make: str
+    auto_model: str
+    auto_year: int
+    policy_state: str
+
+    @model_validator(mode="after")
+    def _check_dates_and_collision(self) -> "NewClaim":
+        is_collision = self.incident_type in ("Single Vehicle Collision", "Multi-vehicle Collision")
+        if is_collision and self.collision_type is None:
+            raise ValueError("collision_type is required for a collision")
+        if not is_collision and self.collision_type is not None:
+            raise ValueError("collision_type must be empty for a theft or a parked car")
+        if self.incident_date > date.today():
+            raise ValueError("incident_date can't be in the future")
+        if self.incident_date < self.policy_bind_date:
+            raise ValueError("incident_date can't be before policy_bind_date")
+        return self
+
+    def to_facts(self) -> ClaimFacts:
+        values = self.model_dump(exclude={"policy_state"})
+        total = self.injury_claim + self.property_claim + self.vehicle_claim
+        return ClaimFacts(**values, total_claim_amount=total)
+
+
+class FormOptions(BaseModel):
+    incident_type: list[str]
+    collision_type: list[str]
+    incident_severity: list[str]
+    authorities_contacted: list[str]
+    policy_state: list[str]
+    policy_csl: list[str]
+    policy_deductable: list[int]
+    auto_models: dict[str, list[str]]
+    auto_year_min: int
+    auto_year_max: int
+    ranges: dict[str, tuple[int, int]]
+
+
+PolicyholderStatus = Literal["Received", "Approved", "In review"]
+
+
+class ClaimStatusView(BaseModel):
+    claim_id: str
+    received_at: str
+    status: PolicyholderStatus

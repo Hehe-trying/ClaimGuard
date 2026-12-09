@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx2
 import openai
 
@@ -46,3 +48,31 @@ def make_deps(passages, similar_claims, fake: FakeLLM, model_score: int = 50) ->
         complete=fake,
         data_sha256="0" * 64,
     )
+
+
+def new_claim(**overrides: Any) -> dict:
+    payload: dict[str, Any] = {
+        "incident_type": "Single Vehicle Collision",
+        "collision_type": "Front Collision",
+        "incident_severity": "Major Damage",
+        "authorities_contacted": "Police",
+        "police_report_available": False,
+        "witnesses": 1,
+        "bodily_injuries": 2,
+        "number_of_vehicles_involved": 1,
+        "property_damage": True,
+        "incident_hour_of_the_day": 22,
+        "incident_date": "2015-02-03",
+        "injury_claim": 6000,
+        "property_claim": 9000,
+        "vehicle_claim": 45000,
+        "policy_bind_date": "2010-03-14",
+        "policy_csl": "250/500",
+        "policy_deductable": 1000,
+        "policy_annual_premium": 1250.40,
+        "auto_make": "Volvo",
+        "auto_model": "V70",
+        "auto_year": 2009,
+        "policy_state": "IN",
+    }
+    return {**payload, **overrides}

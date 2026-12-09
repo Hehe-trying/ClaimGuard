@@ -209,3 +209,32 @@ def deps(passages: Any, similar_claims: Any) -> Any:
     from tests.fakes import FakeLLM, make_deps, reply
 
     return make_deps(passages, similar_claims, FakeLLM(*[reply(55)] * 5))
+
+
+@pytest.fixture
+def form_options() -> Any:
+    from claimguard.schemas import FormOptions
+
+    return FormOptions(
+        incident_type=[
+            "Multi-vehicle Collision",
+            "Parked Car",
+            "Single Vehicle Collision",
+            "Vehicle Theft",
+        ],
+        collision_type=["Front Collision", "Rear Collision", "Side Collision"],
+        incident_severity=["Major Damage", "Minor Damage", "Total Loss", "Trivial Damage"],
+        authorities_contacted=["Ambulance", "Fire", "None", "Other", "Police"],
+        policy_state=["IL", "IN", "OH"],
+        policy_csl=["100/300", "250/500", "500/1000"],
+        policy_deductable=[500, 1000, 2000],
+        auto_models={"Honda": ["Civic"], "Volvo": ["V70"]},
+        auto_year_min=1995,
+        auto_year_max=2015,
+        ranges={
+            "witnesses": (0, 3),
+            "bodily_injuries": (0, 2),
+            "number_of_vehicles_involved": (1, 4),
+            "incident_hour_of_the_day": (0, 23),
+        },
+    )
