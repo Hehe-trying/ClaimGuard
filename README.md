@@ -200,6 +200,17 @@ Claude Desktop: add this to `~/Library/Application Support/Claude/claude_desktop
 
 The project is installed into its own virtual environment by `uv sync`, so the server finds `claimguard` from any working directory. The Gemini key is read from the repo's `.env`, not from the host's environment.
 
+## Dashboard
+
+`dashboard/` is a Next.js app for the adjuster. Its first page is the REVIEW queue. Each claim's page shows the evidence in the order the LLM saw it, then the agent's assessment, then Approve and Escalate to SIU buttons that need a note. There is no deny button. It reads from the API, so start that first:
+
+```sh
+uv run uvicorn api.main:app                    # the API, on port 8000
+cd dashboard && npm ci && npm run dev          # the dashboard, on http://localhost:3000
+```
+
+Pages render on the server and read the queue on every request. The buttons post to a Next.js route handler that forwards to `POST /reviews/{thread_id}`, so the browser only talks to the dashboard and the API needs no CORS setup. Set `CLAIMGUARD_API_URL` if the API isn't at `http://127.0.0.1:8000`.
+
 ## Limitations and next steps
 
 - **The dataset is synthetic, and its one real signal is severity.** No model or prompt can show much on it beyond Major Damage, and 200 test claims give wide intervals.
@@ -207,7 +218,7 @@ The project is installed into its own virtual environment by `uv sync`, so the s
 - **Fairness can only be smoke-tested:** there's no race or ethnicity column, so only sex and age can be sliced, on 200 claims.
 - **A hosted LLM means claim text leaves the machine.** On Gemini's free tier, Google may use prompts to improve its products. The Ollama backup keeps everything local.
 - **The checkpointer is single-node SQLite;** production would use Postgres.
-- **The API has no authentication.** Anyone who can reach it can submit a review decision.
+- **The API and the dashboard have no authentication.** Anyone who can reach either one can submit a review decision.
 - **The LLM mostly restates the classifier's score.** That's acceptable under ADR 0003, but its value here is explanation, not discrimination.
 - **Next steps:** a cross-encoder reranker (+0.036 dev MRR when measured during research), and a learning loop that feeds SIU outcomes back in as past claims.
 - `langchain-core` is installed only because LangGraph depends on it. The code imports nothing from it and calls the LLM through the `openai` SDK directly.

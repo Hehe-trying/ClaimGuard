@@ -1,0 +1,24 @@
+{
+  "name": "claimguard-dashboard",
+  "private": true,
+  "description": "The adjuster's REVIEW queue for ClaimGuard, over the FastAPI app.",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "typescript": "5.9.3"
+  }
+}

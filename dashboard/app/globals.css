@@ -1,0 +1,287 @@
+:root {
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --border: #dfe3e8;
+  --text: #1c2330;
+  --muted: #5d6676;
+  --link: #2450a6;
+  --approve: #1f7a4d;
+  --approve-bg: #e4f3ea;
+  --review: #8a5a00;
+  --review-bg: #fcf0d6;
+  --escalate: #a32b2b;
+  --escalate-bg: #fbe6e6;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+a {
+  color: var(--link);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  background: #eef0f3;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 8px 0 4px;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 0 0 8px;
+}
+
+h2.section {
+  margin: 28px 0 10px;
+}
+
+h3 {
+  font-size: 0.95rem;
+  margin: 12px 0 6px;
+}
+
+h3:first-child {
+  margin-top: 0;
+}
+
+ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.topbar {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 12px 20px;
+  background: var(--text);
+  color: #c9d1dd;
+  font-size: 0.9rem;
+}
+
+.topbar .brand {
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.85rem;
+}
+
+.count {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--review-bg);
+  color: var(--review);
+  font-size: 1rem;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px 18px;
+  margin: 12px 0;
+}
+
+.card > p:first-of-type {
+  margin-top: 0;
+}
+
+.card > p:last-child {
+  margin-bottom: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.queue {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 16px;
+}
+
+table.queue tbody tr:hover {
+  background: #f8f9fb;
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  margin-right: 6px;
+}
+
+.badge.approve {
+  color: var(--approve);
+  background: var(--approve-bg);
+}
+
+.badge.review {
+  color: var(--review);
+  background: var(--review-bg);
+}
+
+.badge.escalate_siu {
+  color: var(--escalate);
+  background: var(--escalate-bg);
+}
+
+.passage {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+
+.passage summary {
+  cursor: pointer;
+}
+
+.passage p {
+  white-space: pre-wrap;
+  font-size: 0.9rem;
+  margin: 8px 0 0;
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #e6ecf8;
+  color: var(--link);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.assessment {
+  margin-top: 28px;
+  border-left: 4px solid var(--review);
+}
+
+.warning {
+  color: var(--review);
+  background: var(--review-bg);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.decision label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.decision textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.approve {
+  background: var(--approve);
+}
+
+button.escalate {
+  background: var(--escalate);
+}
+
+.error,
+.error-card {
+  color: var(--escalate);
+}
+
+.decision.approved {
+  border-left: 4px solid var(--approve);
+}
+
+.decision.escalated {
+  border-left: 4px solid var(--escalate);
+}
+
+.packet {
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  background: #f3f4f6;
+  border-radius: 6px;
+  padding: 12px;
+  max-height: 420px;
+  overflow: auto;
+}
