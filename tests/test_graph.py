@@ -74,6 +74,7 @@ def test_an_api_error_counts_as_a_failed_attempt(run, make_row) -> None:
     result, state = run(make_row(), fake=FakeLLM(API_ERROR, reply(40)))
     assert result["decided_by"] == "agent" and len(state["llm_calls"]) == 2
     assert state["llm_calls"][0]["error"].startswith("APIConnectionError")
+    assert [c["error_type"] for c in state["llm_calls"]] == ["api_error", None]
 
 
 def test_always_invalid_falls_back_to_review(run, make_row) -> None:

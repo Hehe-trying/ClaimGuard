@@ -234,10 +234,11 @@ def build_graph(checkpointer: Checkpointer, deps: Deps | None = None) -> Compile
             last_error = error.error[:500]
             call |= {"model": error.model, "input_tokens": error.usage.input_tokens}
             call |= {"output_tokens": error.usage.output_tokens, "latency_ms": error.latency_ms}
-            call["error"] = last_error
+            call |= {"error": last_error, "error_type": "invalid_reply"}
         except openai.APIError as error:
             call |= {"model": "", "input_tokens": 0, "output_tokens": 0, "latency_ms": 0}
             call["error"] = f"{type(error).__name__}: {error}"[:500]
+            call["error_type"] = "api_error"
         else:
             call |= {
                 "model": completion.model,
@@ -246,6 +247,7 @@ def build_graph(checkpointer: Checkpointer, deps: Deps | None = None) -> Compile
                 "latency_ms": completion.latency_ms,
                 "cache_hit": completion.cache_hit,
                 "error": None,
+                "error_type": None,
             }
             return {
                 "attempts": attempts,
