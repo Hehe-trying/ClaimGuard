@@ -1,7 +1,7 @@
 import argparse
 import logging
 
-from claimguard import service, trace
+from claimguard import config, service, trace
 from claimguard.schemas import ReviewDecision, TriageRun
 
 
@@ -46,6 +46,9 @@ def main() -> None:
     command.add_argument("--claim", help="triage a claim id, such as C0001")
     command.add_argument("--list-pending", action="store_true", help="list pending reviews")
     command.add_argument("--resume", metavar="THREAD_ID", help="resume a pending review")
+    command.add_argument(
+        "--backfill-records", action="store_true", help="copy checkpointed runs into the records db"
+    )
     parser.add_argument("--mode", choices=["rules", "model", "agent"], default="agent")
     parser.add_argument("--decision", choices=["approve", "escalate_siu"])
     parser.add_argument("--note", help="the adjuster's reason for the decision (required)")
@@ -56,7 +59,10 @@ def main() -> None:
     trace.setup_tracing()
 
     if args.claim:
-        print_run(service.triage(args.claim, args.mode))
+        print_run(service.triage(args.claim, args.mode, records=service.default_records()))
+    elif args.backfill_records:
+        count = service.backfill_records(service.default_records())
+        print(f"copied {count} runs into {config.RECORDS_DB}")
     elif args.list_pending:
         reviews = service.list_pending_reviews()
         print(f"{len(reviews)} pending review(s)")
@@ -71,7 +77,9 @@ def main() -> None:
             parser.error("--resume needs --decision and --note")
         decision = ReviewDecision(decision=args.decision.upper(), note=args.note)
         try:
-            print_run(service.resume_review(args.resume, decision))
+            print_run(
+                service.resume_review(args.resume, decision, records=service.default_records())
+            )
         except (service.ReviewNotFound, service.ReviewConflict) as error:
             parser.exit(1, f"error: {error}\n")
 

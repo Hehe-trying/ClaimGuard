@@ -5,13 +5,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from pydantic import ValidationError
 
-from claimguard import data, service, trace
-from claimguard.graph import Deps
+from claimguard import service, trace
 from claimguard.schemas import ReviewDecision
-from tests.fakes import FakeLLM, reply
-
-APPROVE = ReviewDecision(decision="APPROVE", note="Repair invoice checked; damage matches.")
-ESCALATE = ReviewDecision(decision="ESCALATE_SIU", note="Photos contradict the reported impact.")
+from tests.fakes import APPROVE, ESCALATE, FakeLLM, make_deps, reply
 
 
 @pytest.fixture(autouse=True)
@@ -19,33 +15,6 @@ def trace_file(tmp_path, monkeypatch):
     path = tmp_path / "traces.jsonl"
     monkeypatch.setattr(trace, "TRACE_FILE", path)
     return path
-
-
-@pytest.fixture
-def claims(make_row, monkeypatch):
-    rows = {
-        "C0123": make_row(),
-        "C0456": make_row(claim_id="C0456", incident_severity="Minor Damage"),
-    }
-    monkeypatch.setattr(
-        service, "load_claim", lambda claim_id: (data.claim_facts(rows[claim_id]), "IN")
-    )
-    return rows
-
-
-def make_deps(passages, similar_claims, fake: FakeLLM) -> Deps:
-    return Deps(
-        model_score=lambda facts: 50,
-        retrieve=lambda facts, flags, state: passages,
-        find_similar=lambda facts, claim_id: similar_claims,
-        complete=fake,
-        data_sha256="0" * 64,
-    )
-
-
-@pytest.fixture
-def deps(passages, similar_claims):
-    return make_deps(passages, similar_claims, FakeLLM(*[reply(55)] * 5))
 
 
 def test_review_pauses_and_is_listed(claims, deps, trace_file) -> None:

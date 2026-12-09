@@ -10,12 +10,14 @@ from langgraph.types import Command, StateSnapshot
 
 from claimguard import config, data
 from claimguard.graph import Deps, build_graph
+from claimguard.records import RecordStore, source_of
 from claimguard.schemas import (
     ClaimFacts,
     Mode,
     Outcome,
     PendingReview,
     ReviewDecision,
+    RunRecord,
     TriageResult,
     TriageRun,
 )
@@ -39,7 +41,16 @@ def default_checkpointer() -> SqliteSaver:
     return SqliteSaver(sqlite3.connect(config.CHECKPOINT_DB, check_same_thread=False))
 
 
-def load_claim(claim_id: str) -> tuple[ClaimFacts, str]:
+def default_records() -> RecordStore:
+    return RecordStore(config.RECORDS_DB)
+
+
+def load_claim(claim_id: str, records: RecordStore | None = None) -> tuple[ClaimFacts, str]:
+    if claim_id.startswith("N"):
+        stored = (records or default_records()).get_claim(claim_id)
+        if stored is None:
+            raise ClaimNotFound(f"no claim has id {claim_id!r}")
+        return stored.facts, stored.policy_state
     try:
         row, _split = data.find_claim(claim_id)
     except KeyError as error:
@@ -74,6 +85,62 @@ def _run_from_state(thread_id: str, snapshot: StateSnapshot) -> TriageRun:
     )
 
 
+def run_record(graph: CompiledStateGraph, thread_id: str) -> RunRecord | None:
+    snapshots = list(graph.get_state_history(_thread(thread_id)))
+    if not snapshots or "result" not in snapshots[0].values:
+        return None
+    latest, oldest = snapshots[0], snapshots[-1]
+    values = latest.values
+    result = TriageResult.model_validate(values["result"])
+    review = values.get("review_decision")
+    run = _run_from_state(thread_id, latest)
+    updated_at = latest.created_at or ""
+    return RunRecord(
+        thread_id=thread_id,
+        claim_id=result.claim_id,
+        source=source_of(result.claim_id),
+        mode=result.mode,
+        incident_severity=values["facts"]["incident_severity"],
+        policy_state=values["policy_state"],
+        triage_outcome=result.triage_outcome,
+        decided_by=result.decided_by,
+        fraud_score=result.fraud_score,
+        model_score=result.model_score,
+        status="pending" if run.pending_review else "decided",
+        resolution=run.resolution,
+        review_decision=review["decision"] if review else None,
+        review_note=review["note"] if review else None,
+        reviewed_at=updated_at if review else None,
+        created_at=oldest.created_at or updated_at,
+        updated_at=updated_at,
+    )
+
+
+def _save_run(records: RecordStore, graph: CompiledStateGraph, thread_id: str) -> None:
+    record = run_record(graph, thread_id)
+    if record is not None:
+        records.save_run(record)
+
+
+def backfill_records(
+    records: RecordStore,
+    checkpointer: BaseCheckpointSaver | None = None,
+    deps: Deps | None = None,
+) -> int:
+    checkpointer = checkpointer or default_checkpointer()
+    graph = build_graph(checkpointer, deps)
+    thread_ids = dict.fromkeys(
+        saved.config["configurable"]["thread_id"] for saved in checkpointer.list(None)
+    )
+    saved_count = 0
+    for thread_id in thread_ids:
+        record = run_record(graph, thread_id)
+        if record is not None:
+            records.save_run(record)
+            saved_count += 1
+    return saved_count
+
+
 def _pending(
     graph: CompiledStateGraph, checkpointer: BaseCheckpointSaver, claim_id: str | None = None
 ) -> list[tuple[str, StateSnapshot]]:
@@ -93,15 +160,18 @@ def triage(
     mode: Mode = "agent",
     checkpointer: BaseCheckpointSaver | None = None,
     deps: Deps | None = None,
+    records: RecordStore | None = None,
 ) -> TriageRun:
     checkpointer = checkpointer or default_checkpointer()
     graph = build_graph(checkpointer, deps)
     pending = _pending(graph, checkpointer, claim_id)
     if pending:
         thread_id, snapshot = pending[0]
+        if records is not None:
+            _save_run(records, graph, thread_id)
         return _run_from_state(thread_id, snapshot)
 
-    facts, policy_state = load_claim(claim_id)
+    facts, policy_state = load_claim(claim_id, records)
     thread_id = str(uuid.uuid4())
     graph.invoke(
         {
@@ -113,6 +183,8 @@ def triage(
         },
         _thread(thread_id),
     )
+    if records is not None:
+        _save_run(records, graph, thread_id)
     return _run_from_state(thread_id, graph.get_state(_thread(thread_id)))
 
 
@@ -162,9 +234,12 @@ def resume_review(
     decision: ReviewDecision,
     checkpointer: BaseCheckpointSaver | None = None,
     deps: Deps | None = None,
+    records: RecordStore | None = None,
 ) -> TriageRun:
     checkpointer = checkpointer or default_checkpointer()
     graph = build_graph(checkpointer, deps)
     _paused_snapshot(graph, thread_id)
     graph.invoke(Command(resume=decision.model_dump()), _thread(thread_id))
+    if records is not None:
+        _save_run(records, graph, thread_id)
     return _run_from_state(thread_id, graph.get_state(_thread(thread_id)))

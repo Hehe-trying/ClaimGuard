@@ -186,3 +186,26 @@ def make_run() -> Callable[..., Any]:
         return RunRecord(**{**values, **overrides})
 
     return _make
+
+
+@pytest.fixture
+def claims(make_row: Callable[..., pd.Series], monkeypatch: pytest.MonkeyPatch) -> Any:
+    from claimguard import data, service
+
+    rows = {
+        "C0123": make_row(),
+        "C0456": make_row(claim_id="C0456", incident_severity="Minor Damage"),
+    }
+    monkeypatch.setattr(
+        service,
+        "load_claim",
+        lambda claim_id, records=None: (data.claim_facts(rows[claim_id]), "IN"),
+    )
+    return rows
+
+
+@pytest.fixture
+def deps(passages: Any, similar_claims: Any) -> Any:
+    from tests.fakes import FakeLLM, make_deps, reply
+
+    return make_deps(passages, similar_claims, FakeLLM(*[reply(55)] * 5))

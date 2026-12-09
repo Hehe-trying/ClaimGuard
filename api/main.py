@@ -8,6 +8,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from claimguard import config, prompt, service, trace
 from claimguard.graph import Deps
+from claimguard.records import RecordStore
 from claimguard.schemas import Mode, PendingReview, ReviewDecision, TriageRun
 
 logging.getLogger("claimguard").setLevel(logging.INFO)
@@ -23,11 +24,12 @@ app = FastAPI(
 @dataclass
 class Backend:
     checkpointer: BaseCheckpointSaver
+    records: RecordStore
     deps: Deps | None = None
 
 
 def backend() -> Backend:
-    return Backend(service.default_checkpointer())
+    return Backend(service.default_checkpointer(), service.default_records())
 
 
 BackendDep = Annotated[Backend, Depends(backend)]
@@ -55,7 +57,7 @@ def health() -> dict[str, str]:
 
 @app.post("/claims/{claim_id}/triage", responses={202: {"description": "Paused for review"}})
 def triage(claim_id: str, response: Response, b: BackendDep, mode: Mode = "agent") -> TriageRun:
-    run = service.triage(claim_id, mode, b.checkpointer, b.deps)
+    run = service.triage(claim_id, mode, b.checkpointer, b.deps, b.records)
     if run.pending_review:
         response.status_code = 202
     return run
@@ -73,4 +75,4 @@ def get_review(thread_id: str, b: BackendDep) -> PendingReview:
 
 @app.post("/reviews/{thread_id}")
 def resume_review(thread_id: str, decision: ReviewDecision, b: BackendDep) -> TriageRun:
-    return service.resume_review(thread_id, decision, b.checkpointer, b.deps)
+    return service.resume_review(thread_id, decision, b.checkpointer, b.deps, b.records)

@@ -69,7 +69,7 @@ def triage_claim(
     claim_id: Annotated[str, Field(description="A claim id such as C0828")],
 ) -> TriageRun:
     try:
-        return service.triage(claim_id)
+        return service.triage(claim_id, records=service.default_records())
     except service.ClaimNotFound as error:
         raise ToolError(str(error)) from error
 

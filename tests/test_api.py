@@ -5,6 +5,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from api import main
 from claimguard import data, service, trace
 from claimguard.graph import Deps
+from claimguard.records import RecordStore
 from tests.fakes import FakeLLM, reply
 
 NOTE = "Repair estimate and police report on file."
@@ -17,7 +18,7 @@ def client(make_row, passages, similar_claims, tmp_path, monkeypatch):
         "C0456": make_row(claim_id="C0456", incident_severity="Minor Damage"),
     }
 
-    def load_claim(claim_id):
+    def load_claim(claim_id, records=None):
         if claim_id not in rows:
             raise service.ClaimNotFound(f"no claim has id {claim_id!r}")
         return data.claim_facts(rows[claim_id]), "IN"
@@ -37,7 +38,9 @@ def client(make_row, passages, similar_claims, tmp_path, monkeypatch):
         data_sha256="0" * 64,
     )
     saver = InMemorySaver()
-    main.app.dependency_overrides[main.backend] = lambda: main.Backend(saver, deps)
+    main.app.dependency_overrides[main.backend] = lambda: main.Backend(
+        saver, RecordStore(tmp_path / "r.sqlite"), deps
+    )
     yield TestClient(main.app)
     main.app.dependency_overrides.clear()
 

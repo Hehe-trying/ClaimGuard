@@ -142,7 +142,9 @@ def test_no_path_reaches_escalate_siu_without_the_llm(run, make_row, mode) -> No
 
 def test_service_triage_returns_the_result_and_a_fresh_thread(make_row, monkeypatch) -> None:
     row = make_row()
-    monkeypatch.setattr(service, "load_claim", lambda cid: (data.claim_facts(row), "IN"))
+    monkeypatch.setattr(
+        service, "load_claim", lambda cid, records=None: (data.claim_facts(row), "IN")
+    )
     deps = Deps(
         model_score=lambda facts: 30,
         retrieve=lambda *a: [],

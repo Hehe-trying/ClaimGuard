@@ -23,7 +23,7 @@ def fakes(make_row, passages, similar_claims, tmp_path, monkeypatch):
     monkeypatch.setattr(rag, "retrieve", lambda query, state, k: passages[:k])
     monkeypatch.setattr(similar, "find_similar", lambda facts, claim_id: similar_claims)
 
-    def load_claim(claim_id):
+    def load_claim(claim_id, records=None):
         if claim_id != "C0123":
             raise service.ClaimNotFound(f"no claim has id {claim_id!r}")
         return data.claim_facts(make_row()), "IN"
