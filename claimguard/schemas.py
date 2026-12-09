@@ -145,3 +145,34 @@ class TriageRun(BaseModel):
     review_decision: dict[str, Any] | None = None
     referral_packet: str | None = None
     llm_calls: list[dict[str, Any]] = []
+
+
+ClaimSource = Literal["dataset", "new"]
+RunStatus = Literal["pending", "decided"]
+
+
+class RunRecord(BaseModel):
+    thread_id: str
+    claim_id: str
+    source: ClaimSource
+    mode: Mode
+    incident_severity: Severity
+    policy_state: str
+    triage_outcome: Outcome
+    decided_by: DecidedBy
+    fraud_score: int | None
+    model_score: int
+    status: RunStatus
+    resolution: Outcome | None
+    review_decision: Literal["APPROVE", "ESCALATE_SIU"] | None
+    review_note: str | None
+    reviewed_at: str | None
+    created_at: str
+    updated_at: str
+
+
+class StoredClaim(BaseModel):
+    claim_id: str
+    policy_state: str
+    facts: ClaimFacts
+    submitted_at: str

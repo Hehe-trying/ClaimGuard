@@ -2,6 +2,7 @@ import hashlib
 import math
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -140,3 +141,48 @@ def similar_claims() -> list[Any]:
     from claimguard.schemas import SimilarClaim
 
     return [SimilarClaim.model_validate(s) for s in _SIMILAR]
+
+
+@pytest.fixture(autouse=True)
+def records_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from claimguard import config
+
+    path = tmp_path / "records" / "claimguard.sqlite"
+    monkeypatch.setattr(config, "RECORDS_DB", path)
+    return path
+
+
+@pytest.fixture
+def facts(make_row: Callable[..., pd.Series]) -> Any:
+    from claimguard import data
+
+    return data.claim_facts(make_row())
+
+
+@pytest.fixture
+def make_run() -> Callable[..., Any]:
+    from claimguard.schemas import RunRecord
+
+    def _make(**overrides: Any) -> RunRecord:
+        values: dict[str, Any] = {
+            "thread_id": "t1",
+            "claim_id": "C0123",
+            "source": "dataset",
+            "mode": "agent",
+            "incident_severity": "Major Damage",
+            "policy_state": "IN",
+            "triage_outcome": "REVIEW",
+            "decided_by": "agent",
+            "fraud_score": 55,
+            "model_score": 50,
+            "status": "pending",
+            "resolution": None,
+            "review_decision": None,
+            "review_note": None,
+            "reviewed_at": None,
+            "created_at": "2026-12-09T10:00:00+00:00",
+            "updated_at": "2026-12-09T10:00:00+00:00",
+        }
+        return RunRecord(**{**values, **overrides})
+
+    return _make

@@ -50,6 +50,7 @@ CACHE_DIR = ROOT / ".cache"
 LLM_CACHE_DIR = CACHE_DIR / "llm"
 MODELS_DIR = CACHE_DIR / "models"
 CHECKPOINT_DB = ROOT / ".checkpoints" / "claimguard.sqlite"
+RECORDS_DB = ROOT / ".records" / "claimguard.sqlite"
 TRACES_PATH = ROOT / "traces.jsonl"
 MODEL_PATH = MODELS_DIR / "classifier.pkl"
 
