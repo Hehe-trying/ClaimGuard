@@ -14,6 +14,20 @@ Results on 200 held-out test claims ([full results](evals/results.md)):
 
 The intervals overlap: on this dataset the three modes are indistinguishable at catching fraud, and the [results](evals/results.md) open by saying why. The agent's value here is what it adds around the number: escalations with reasons, 113 of 113 citations valid, a review payload and a referral packet. Policy retrieval scored hit@3 0.933 and MRR 0.866 on 15 held-out questions.
 
+## Walkthrough
+
+After the setup in [How to run it](#how-to-run-it), four commands show an approval and a review round trip. Both claims are from the test split, picked after it was scored. The outputs below are from this repo's run; on a fresh clone the LLM is called again and may word the reasons differently.
+
+1. **An approval.** `uv run python run.py --claim C0006` prints the outcome and the scores:
+   ```
+   claim C0006 (agent mode): APPROVE, decided by agent
+   fraud score 10 | model score 10 | LLM score 10
+   ```
+   Then the LLM's reasons, the two policy passages it cites by id (`iso-pp0001-0918:p008:k03` and `oa-in-pap-0620:p016:k05`), a coverage note, and the call's tokens and latency.
+2. **A review that pauses.** `uv run python run.py --claim C0413` gives REVIEW at a fraud score of 57, with one red flag (major damage) and three cited passages. The graph stops at `interrupt()`, saves its state to `.checkpoints/claimguard.sqlite`, and prints the thread id.
+3. **The queue, from another process.** `uv run python run.py --list-pending` reads the paused claim back from the checkpoint, with its thread id and scores.
+4. **The adjuster decides.** `uv run python run.py --resume <thread_id> --decision escalate_siu --note "Estimate is double the damage in the photos"` resumes the graph with the decision. The resolution is ESCALATE_SIU, and the SIU gets a referral packet with the claim, why it was referred, the red flags, the cited passages with their pages, coverage notes, similar past claims, and what the agent couldn't see. `--list-pending` then shows 0 pending reviews.
+
 ## The problem
 
 Claim triage is document-heavy work: an adjuster reads the claim, checks it against the policy wording, and decides whether to pay it, look closer, or refer it to the special investigations unit (SIU). Insurers don't auto-deny on suspicion. Fraud indicators "only 'indicate' the need for further investigation" (NICB), so a suspicious claim goes to a person. ClaimGuard does the reading: it gathers the evidence, proposes an outcome with reasons, and leaves every judgement call to an adjuster.
@@ -64,6 +78,8 @@ Every source of evidence becomes an `EvidenceBlock` in a fixed order (claim fact
 ## Results
 
 [`evals/results.md`](evals/results.md) holds every number with 95% bootstrap intervals: precision, recall and F1 two ways, ROC-AUC and PR-AUC, the outcome mix, latency and cost, the agent's retry, fallback and citation rates, retrieval scores, and a fairness smoke test by sex and age band. It starts with what this data can and can't show. The short version: the dataset's one real signal is `incident_severity == "Major Damage"` (63% fraud on train, against 11% otherwise). The classifier captures it, and during prompt development the LLM adopted the classifier's score on 31 of 38 claims. A variant that hid the model score from the LLM ranked claims worse (fraud-score AUC 0.760 against 0.877 on the same train claims), so the frozen prompt keeps it ([`evals/prompt_dev.md`](evals/prompt_dev.md)).
+
+The agent row comes from the one scored run, made before a fix to similar-claim search: claims with identical situations tie exactly, and Chroma returned them in an order that changed between runs. Ties now break by claim id. The current code shows the LLM different, equally similar past claims for 70 of the 200 test claims, so re-running the agent needs 70 new LLM calls and could move its numbers. The rules and model rows don't use similar claims.
 
 ## Design choices
 
@@ -123,7 +139,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 
 After the first build, `HF_HUB_OFFLINE=1` in `.env` loads the embedding model from the local cache.
 
-The `rules` and `model` numbers reproduce exactly (seed 42 everywhere). The agent's numbers will vary a little on a fresh run: Gemini 3.5 Flash-Lite ignores temperature and seed, and this repo's reruns were repeatable only because valid replies are cached under `.cache/llm/`. The eval uses about 185 LLM calls, which fits in one day of the free tier at the throttled rate of 12 calls a minute.
+The `rules` and `model` numbers reproduce exactly (seed 42 everywhere). The agent's numbers will vary a little on a fresh run: Gemini 3.5 Flash-Lite ignores temperature and seed, and this repo's reruns were repeatable only because valid replies are cached under `.cache/llm/` (but see the note on similar-claim ties under [Results](#results)). The eval uses about 185 LLM calls, which fits in one day of the free tier at the throttled rate of 12 calls a minute.
 
 pip users: `uv export --format requirements.txt --no-hashes > requirements.txt`, then `pip install -r requirements.txt` in a Python 3.13 virtual environment.
 

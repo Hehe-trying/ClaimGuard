@@ -2,7 +2,7 @@
 
 The 14 milestones run in order, with no fixed times. Each one ends on its **Done when** line. Then run the check, show the output, commit, and fast-forward `main` to the milestone branch.
 
-**Cut rule:** at the freeze (Thu 10 Dec 2026, 12:00 IST), cut from the end of the list: the dashboard first, then the GIF, the MCP server and the API. Milestones 1–10 are the project. A small project that works and reports honest numbers beats a big broken one. After the freeze, only README fixes.
+**Cut rule:** at the freeze (Thu 10 Dec 2026, 12:00 IST), cut from the end of the list: the dashboard first, then the walkthrough, the MCP server and the API. Milestones 1–10 are the project. A small project that works and reports honest numbers beats a big broken one. After the freeze, only README fixes.
 
 ## 1. Setup
 
@@ -209,7 +209,7 @@ The 14 milestones run in order, with no fixed times. Each one ends on its **Done
 
 ## 10. README
 
-1. One line on what it does, the demo GIF, and the results table.
+1. One line on what it does, the results table, and the walkthrough.
 2. The problem: claim triage is document-heavy work, and fraud is referred to an SIU, never auto-denied.
 3. Architecture: a Mermaid diagram of the graph, one line per node, and a "who writes what" table (LLM vs code).
 4. Results: `evals/results.md`, starting with what the data can show.
@@ -265,10 +265,10 @@ Tests use FastAPI's `TestClient` and a fake LLM.
 
 **Done when:** Claude Code lists the four tools and `search_policy` returns passages.
 
-## 13. Demo GIF
+## 13. Demo walkthrough
 
 - Pick the demo claims from the test split, after the milestone 9 run.
-- Record 60–90 s: one APPROVE, and one claim that pauses for review and is then resumed. Put it at the top of the README.
+- Write the walkthrough as steps in the README, near the top: one APPROVE, and one claim that pauses for review and is then resumed. No GIF: a recording would put claim facts from the licensed CSV into git.
 
 ## 14. Next.js dashboard
 
