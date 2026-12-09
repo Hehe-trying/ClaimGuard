@@ -65,3 +65,14 @@ def test_add_claim_skips_an_id_present_only_in_runs(tmp_path, facts, make_run):
 
 def test_source_of():
     assert (source_of("N0001"), source_of("C0001")) == ("new", "dataset")
+
+
+def test_the_claim_list_breaks_ties_by_claim_id(tmp_path, facts):
+    store = RecordStore(tmp_path / "r.sqlite")
+    for _ in range(6):
+        store.add_claim("IN", facts)
+    with closing(sqlite3.connect(store.path)) as conn, conn:
+        conn.execute("UPDATE claims SET submitted_at = '2026-12-09T12:00:00+00:00'")
+    expected = [f"N{i:04d}" for i in range(6, 0, -1)]
+    for _ in range(3):
+        assert [s.claim_id for s in store.claim_summaries()] == expected

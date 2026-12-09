@@ -170,14 +170,17 @@ class RecordStore:
     def runs_for(self, claim_id: str) -> list[RunRecord]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM runs WHERE claim_id = ? ORDER BY created_at DESC", (claim_id,)
+                "SELECT * FROM runs WHERE claim_id = ? ORDER BY created_at DESC, thread_id DESC",
+                (claim_id,),
             ).fetchall()
         return [RunRecord.model_validate(dict(row)) for row in rows]
 
     def claim_summaries(self) -> list[ClaimSummary]:
         with self._connect() as conn:
             claim_rows = conn.execute("SELECT * FROM claims").fetchall()
-            run_rows = conn.execute("SELECT * FROM runs ORDER BY created_at DESC").fetchall()
+            run_rows = conn.execute(
+                "SELECT * FROM runs ORDER BY created_at DESC, thread_id DESC"
+            ).fetchall()
         stored = {row["claim_id"]: row for row in claim_rows}
         runs_by_claim: dict[str, list[RunRecord]] = {}
         for row in run_rows:
@@ -213,6 +216,9 @@ class RecordStore:
             )
         return sorted(
             summaries,
-            key=lambda s: s.latest_run.updated_at if s.latest_run else s.received_at,
+            key=lambda s: (
+                s.latest_run.updated_at if s.latest_run else s.received_at,
+                s.claim_id,
+            ),
             reverse=True,
         )
